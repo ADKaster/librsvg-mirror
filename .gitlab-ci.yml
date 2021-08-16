@@ -1,243 +1,90 @@
-# -*- indent-tabs-mode: nil -*-
+# This file is a template, and might need editing before it works on your project.
+# To contribute improvements to CI/CD templates, please follow the Development guide at:
+# https://docs.gitlab.com/ee/development/cicd/templates.html
+# This specific template is located at:
+# https://gitlab.com/gitlab-org/gitlab/-/blob/master/lib/gitlab/ci/templates/5-Minute-Production-App.gitlab-ci.yml
 
-variables:
-  # Container(OCI) images for various distros
+# This template is on early stage of development.
+# Use it with caution. For usage instruction please read
+# https://gitlab.com/gitlab-org/5-minute-production-app/deploy-template/-/blob/v2.3.0/README.md
 
-  AMD64_FEDORA_LATEST:       "registry.gitlab.gnome.org/gnome/librsvg-oci-images/amd64/fedora:latest"
-  AMD64_OPENSUSE_TUMBLEWEED: "registry.gitlab.gnome.org/gnome/librsvg-oci-images/amd64/opensuse:tumbleweed"
-  AMD64_DEBIAN_TESTING:      "registry.gitlab.gnome.org/gnome/librsvg-oci-images/amd64/debian:testing"
-
-  LIBRSVG_DEBUG: "yes"
-  # Turn compiler warnings into errors
-  RUSTFLAGS: '-D warnings'
-
-image: $AMD64_OPENSUSE_TUMBLEWEED
+include:
+  # workflow rules to prevent duplicate detached pipelines
+  - template: 'Workflows/Branch-Pipelines.gitlab-ci.yml'
+  # auto devops build
+  - template: 'Jobs/Build.gitlab-ci.yml'
 
 stages:
-  - check
   - build
-  - lint
-  - unit test
-  - acceptance test
-  - cross distro
-  - release
-  - docs
+  - test
+  - provision
+  - deploy
+  - destroy
 
-default:
-  interruptible: true
+variables:
+  TF_ADDRESS: ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/terraform/state/${CI_COMMIT_REF_SLUG}
+  TF_VAR_ENVIRONMENT_NAME: ${CI_PROJECT_PATH_SLUG}_${CI_PROJECT_ID}_${CI_COMMIT_REF_SLUG}
+  TF_VAR_SERVICE_DESK_EMAIL: incoming+${CI_PROJECT_PATH_SLUG}-${CI_PROJECT_ID}-issue-@incoming.gitlab.com
+  TF_VAR_SHORT_ENVIRONMENT_NAME: ${CI_PROJECT_ID}-${CI_COMMIT_REF_SLUG}
+  TF_VAR_SMTP_FROM: ${SMTP_FROM}
+
+cache:
+  paths:
+    - .terraform
+
+.needs_aws_vars:
+  rules:
+    - if: '$AWS_ACCESS_KEY_ID && $AWS_SECRET_ACCESS_KEY && $AWS_DEFAULT_REGION'
+      when: on_success
+    - when: never
+
+terraform_apply:
+  stage: provision
+  image: registry.gitlab.com/gitlab-org/5-minute-production-app/deploy-template/stable
+  extends: .needs_aws_vars
+  resource_group: terraform
   before_script:
-    - rustc --version
-    - cargo --version
+    - cp /*.tf .
+    - cp /deploy.sh .
+  script:
+    - gitlab-terraform init
+    - gitlab-terraform plan
+    - gitlab-terraform plan-json
+    - gitlab-terraform apply
 
-.cache:
-  variables:
-    # Only stuff inside the repo directory can be cached
-    # Override the CARGO_HOME variable to force its location
-    CARGO_HOME: "${CI_PROJECT_DIR}/cargo_cache"
+deploy:
+  stage: deploy
+  image: registry.gitlab.com/gitlab-org/5-minute-production-app/deploy-template/stable
+  extends: .needs_aws_vars
+  resource_group: deploy
   before_script:
-    - mkdir -p cargo_cache
-  cache:
-    key:
-      files:
-        - Cargo.lock
-    paths:
-      # Rust cache
-      # https://doc.rust-lang.org/cargo/guide/cargo-home.html#caching-the-cargo-home-in-ci
-      - cargo_cache/bin
-      - cargo_cache/registry/index
-      - cargo_cache/registry/cache
-      - cargo_cache/git/db
-    policy: pull
-
-.cache_push:
-  extends: .cache
-  after_script:
-    # Fix up ownership of the cache, not all builds use sudo
-    - sudo chown -R "$(id -u):$(id -g)" ${CI_PROJECT_DIR}/cargo_cache
-  cache:
-    policy: pull-push
-
-check:
-  stage: check
-  extends: '.cache_push'
-  needs: []
+    - cp /*.tf .
+    - cp /deploy.sh .
+    - cp /conf.nginx .
   script:
-    - sudo -E cargo check --all-targets
-
-fmt:
-  stage: lint
-  extends: '.cache'
-  needs:
-    - job: check
-  script:
-    - sudo -E cargo fmt --all -- --check
-
-clippy:
-  stage: lint
-  extends: '.cache'
-  needs:
-    - job: check
-  script:
-    - cargo clippy --version
-    - gitlab-clippy --version
-    - sudo -E cargo clippy
-  after_script:
-    - sudo -E cargo clippy --message-format=json | /opt/cargo/bin/gitlab-clippy -o gl-code-quality-report.json
+    - ./deploy.sh
   artifacts:
     reports:
-      codequality: gl-code-quality-report.json
-    expire_in: 1 week
-  rules:
-    - if: '$CODE_QUALITY_DISABLED'
-      when: never
-    - if: '$CI_PIPELINE_SOURCE == "push"'
+      dotenv: deploy.env
+  environment:
+    name: $CI_COMMIT_REF_SLUG
+    url: $DYNAMIC_ENVIRONMENT_URL
+    on_stop: terraform_destroy
 
-cargo_test:
-  stage: unit test
-  extends:
-    # Tests require extra crates, hence cache is pushed
-    - .cache_push
-  needs:
-    - job: check
-  artifacts:
-    when: 'on_failure'
-    paths:
-      - _build/tests/output
-    expire_in: 1 day
+terraform_destroy:
   variables:
-    OUT_DIR: "${CI_PROJECT_DIR}/tests/output"
-  script:
-    - sudo -E cargo test -- --skip loading_crash --skip reference --skip render_crash
-
-coverage:
-  image: "rustlang/rust:nightly-bullseye"
-  stage: unit test
-  needs:
-    - job: check
-      artifacts: false
-  variables:
-    RUSTFLAGS: "-Zinstrument-coverage"
-    RUSTDOCFLAGS: "-Zinstrument-coverage"
-    LLVM_PROFILE_FILE: "coverage-%p-%m.profraw"
+    GIT_STRATEGY: none
+  stage: destroy
+  image: registry.gitlab.com/gitlab-org/5-minute-production-app/deploy-template/stable
   before_script:
-    - apt update -yqq && apt install -yqq --no-install-recommends libgdk-pixbuf2.0-dev libpango1.0-dev libcairo2-dev lcov
-    - rustup component add llvm-tools-preview
-    - curl -L https://github.com/mozilla/grcov/releases/latest/download/grcov-linux-x86_64.tar.bz2 | tar jxf -
+    - cp /*.tf .
+    - cp /deploy.sh .
   script:
-    - cargo +nightly test --no-fail-fast || true
-    - ./grcov . --binary-path ./target/debug/ --source-dir . --output-type lcov --llvm --ignore-not-existing --ignore "*cargo*" --output-path lcov.info
-    - lcov --summary lcov.info
-
-cargo_bench:
-  stage: unit test
-  needs:
-    - job: check
-  script: |
-    BENCHES=("box_blur" "composite" "lighting" "path_parser" "pixbuf_from_surface" "pixel_iterators" "pixel_ops" "srgb" "surface_from_pixbuf")
-    sudo -E git checkout ${CI_DEFAULT_BRANCH}
-    for BENCH in "${BENCHES[@]}"
-    do
-      sudo -E cargo bench --bench $BENCH -- --noplot --save-baseline master
-    done
-    sudo -E git checkout ${CI_COMMIT_SHA}
-    for BENCH in "${BENCHES[@]}"
-    do
-      sudo -E cargo bench --bench $BENCH -- --noplot --baseline master
-    done
+    - gitlab-terraform destroy -auto-approve
+  environment:
+    name: $CI_COMMIT_REF_SLUG
+    action: stop
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH != "master"'
+    - if: '$AWS_ACCESS_KEY_ID && $AWS_SECRET_ACCESS_KEY && $AWS_DEFAULT_REGION && $CI_COMMIT_REF_PROTECTED == "false"'
       when: manual
-      allow_failure: true
-  artifacts:
-    paths:
-      - target/criterion
-    expire_in: 1 week
-
-.make:
-  extends: '.cache'
-  needs:
-    - job: cargo_test
-  script:
-    - mkdir -p _build
-    - cd _build
-    - sudo ../autogen.sh --enable-gtk-doc --enable-vala
-    - sudo -E make
-    - sudo -E make check
-  artifacts:
-    when: 'on_failure'
-    paths:
-      - _build/tests/*.log
-      - _build/tests/output
-    expire_in: 1 day
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "push"'
-      when: manual
-      allow_failure: true
-    - if: '$CI_PIPELINE_SOURCE == "schedule"'
-
-opensuse:tumbleweed:
-  stage: acceptance test
-  extends:
-    - .make
-    # make check runs extra tests that require extra crates, hence cache is pushed
-    - .cache_push
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "push"'
-    - if: '$CI_PIPELINE_SOURCE == "schedule"'
-
-.distro:
-  stage: cross distro
-  extends: .make
-  variables:
-    LIBRSVG_DEBUG: "no"
-
-fedora:latest:
-  image: $AMD64_FEDORA_LATEST
-  extends: .distro
-
-debian:testing:
-  image: $AMD64_DEBIAN_TESTING
-  extends: .distro
-  script:
-    # TODO: delete after sudo is no longer needed on the other builds
-    - mkdir -p _build
-    - cd _build
-    - ../autogen.sh --enable-gtk-doc --enable-vala
-    - make
-    - make check
-
-distcheck:
-  stage: release
-  extends: .distro
-  variables:
-    DESTDIR: "/tmp/distcheck"
-  script:
-    - sudo ./autogen.sh --enable-gtk-doc --enable-vala
-    - sudo -E make
-    - sudo -E make distcheck
-  artifacts:
-    when: 'on_success'
-    paths:
-      - librsvg-*.tar.xz
-    expire_in: 1 week
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "push"'
-      when: manual
-      allow_failure: true
-    - if: '$CI_PIPELINE_SOURCE == "schedule"'
-
-pages:
-  stage: docs
-  extends: '.cache'
-  script:
-    - mkdir -p public/internals
-    - sudo -E cargo doc --document-private-items --no-deps
-    - cp -r target/doc/* public/internals
-    - mkdir -p public/doc
-    - sudo -E cargo doc --no-deps --lib
-    - cp -r target/doc/* public/doc
-  artifacts:
-    paths:
-      - public
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "master"'
+    - when: never
