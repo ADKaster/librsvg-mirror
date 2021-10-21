@@ -2,7 +2,7 @@
 extern crate clap;
 
 use gio::prelude::*;
-use gio::{Cancellable, FileCreateFlags, InputStream, OutputStream};
+use gio::{Cancellable, FileCreateFlags, InputStream, OutputStream, File};
 
 #[cfg(unix)]
 use gio::{UnixInputStream, UnixOutputStream};
@@ -431,6 +431,7 @@ struct Converter {
     pub export_id: Option<String>,
     pub keep_aspect_ratio: bool,
     pub background_color: Option<Color>,
+    pub base_uri: Option<String>,
     pub stylesheet: Option<PathBuf>,
     pub language: Language,
     pub unlimited: bool,
@@ -450,7 +451,6 @@ impl Converter {
         };
 
         let mut surface: Option<Surface> = None;
-
         for (page_idx, input) in self.input.iter().enumerate() {
             let (stream, basefile) = match input {
                 Input::Stdin => (Stdin::stream(), None),
@@ -463,10 +463,15 @@ impl Converter {
                 }
             };
 
+            let base_file = match self.base_uri {
+                Some(_) => Some(File::for_commandline_arg(self.base_uri.as_ref().unwrap())),
+                None => basefile
+            };
+    
             let mut handle = Loader::new()
                 .with_unlimited_size(self.unlimited)
                 .keep_image_data(self.keep_image_data)
-                .read_stream(&stream, basefile.as_ref(), None::<&Cancellable>)
+                .read_stream(&stream, base_file.as_ref(), None::<&Cancellable>)
                 .map_err(|e| error!("Error reading SVG {}: {}", input, e))?;
 
             if let Some(ref css) = stylesheet {
@@ -814,6 +819,14 @@ fn parse_args() -> Result<Converter, Error> {
                 .help("Set the background color using a CSS color spec"),
         )
         .arg(
+            clap::Arg::with_name("base-uri")
+                .short("B")
+                .long("base-uri")
+                .takes_value(true)
+                .value_name("uri")
+                .help("Base URI, to be used to resolve relative references for resources [defaults to the current directory]"),
+        )
+        .arg(
             clap::Arg::with_name("stylesheet")
                 .short("s")
                 .long("stylesheet")
@@ -959,6 +972,7 @@ fn parse_args() -> Result<Converter, Error> {
             .map(lookup_id),
         keep_aspect_ratio: matches.is_present("keep_aspect"),
         background_color: background_color.or_none()?,
+        base_uri: value_t!(matches, "base-uri", String).or_none()?,
         stylesheet: matches.value_of_os("stylesheet").map(PathBuf::from),
         unlimited: matches.is_present("unlimited"),
         keep_image_data,
