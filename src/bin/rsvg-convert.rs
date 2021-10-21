@@ -2,7 +2,7 @@
 extern crate clap;
 
 use gio::prelude::*;
-use gio::{Cancellable, FileCreateFlags, InputStream, OutputStream, File};
+use gio::{Cancellable, File, FileCreateFlags, InputStream, OutputStream};
 
 #[cfg(unix)]
 use gio::{UnixInputStream, UnixOutputStream};
@@ -465,9 +465,9 @@ impl Converter {
 
             let base_file = match self.base_uri {
                 Some(_) => Some(File::for_commandline_arg(self.base_uri.as_ref().unwrap())),
-                None => basefile
+                None => basefile,
             };
-    
+
             let mut handle = Loader::new()
                 .with_unlimited_size(self.unlimited)
                 .keep_image_data(self.keep_image_data)
