@@ -824,7 +824,7 @@ fn parse_args() -> Result<Converter, Error> {
                 .long("base-uri")
                 .takes_value(true)
                 .value_name("uri")
-                .help("Base URI, to be used to resolve relative references for resources [defaults to the current directory]"),
+                .help("Base URI, to be used to resolve relative references for resources"),
         )
         .arg(
             clap::Arg::with_name("stylesheet")
