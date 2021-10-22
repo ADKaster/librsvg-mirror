@@ -463,8 +463,8 @@ impl Converter {
                 }
             };
 
-            let base_file = match self.base_uri {
-                Some(_) => Some(File::for_commandline_arg(self.base_uri.as_ref().unwrap())),
+            let base_file = match self.base_uri.as_ref() {
+                Some(b) => Some(File::for_commandline_arg(b)),
                 None => basefile,
             };
 
