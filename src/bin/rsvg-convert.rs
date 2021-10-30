@@ -462,7 +462,7 @@ impl Converter {
                     (stream.upcast::<InputStream>(), Some(file))
                 }
             };
-
+            
             let base_file = match self.base_uri.as_ref() {
                 Some(b) => Some(File::for_commandline_arg(b)),
                 None => basefile,
