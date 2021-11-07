@@ -462,16 +462,16 @@ impl Converter {
                     (stream.upcast::<InputStream>(), Some(file))
                 }
             };
-            
-            let base_file = match self.top_level_directory.as_ref() {
-                Some(b) => Some(File::for_commandline_arg(b).child("b")),
+
+            let top_level_dir = match self.top_level_directory.as_ref() {
+                Some(d) => Some(File::for_commandline_arg(d).child("d")),
                 None => basefile,
             };
 
             let mut handle = Loader::new()
                 .with_unlimited_size(self.unlimited)
                 .keep_image_data(self.keep_image_data)
-                .read_stream(&stream, base_file.as_ref(), None::<&Cancellable>)
+                .read_stream(&stream, top_level_dir.as_ref(), None::<&Cancellable>)
                 .map_err(|e| error!("Error reading SVG {}: {}", input, e))?;
 
             if let Some(ref css) = stylesheet {
