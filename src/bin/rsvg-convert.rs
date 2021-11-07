@@ -431,7 +431,7 @@ struct Converter {
     pub export_id: Option<String>,
     pub keep_aspect_ratio: bool,
     pub background_color: Option<Color>,
-    pub base_uri: Option<String>,
+    pub top_level_directory: Option<String>,
     pub stylesheet: Option<PathBuf>,
     pub language: Language,
     pub unlimited: bool,
@@ -463,8 +463,9 @@ impl Converter {
                 }
             };
             
-            let base_file = match self.base_uri.as_ref() {
-                Some(b) => Some(File::for_commandline_arg(b)),
+            println!("{:?}", self.top_level_directory.as_ref());
+            let base_file = match self.top_level_directory.as_ref() {
+                Some(b) => Some(File::for_commandline_arg(b).child("b")),
                 None => basefile,
             };
 
@@ -819,12 +820,12 @@ fn parse_args() -> Result<Converter, Error> {
                 .help("Set the background color using a CSS color spec"),
         )
         .arg(
-            clap::Arg::with_name("base-uri")
-                .short("B")
-                .long("base-uri")
+            clap::Arg::with_name("top-level-directory")
+                .short("t")
+                .long("top-level-directory")
                 .takes_value(true)
                 .value_name("uri")
-                .help("Base URI, to be used to resolve relative references for resources"),
+                .help("URI to a directory, whose children resolve relative references for resources"),
         )
         .arg(
             clap::Arg::with_name("stylesheet")
@@ -972,7 +973,7 @@ fn parse_args() -> Result<Converter, Error> {
             .map(lookup_id),
         keep_aspect_ratio: matches.is_present("keep_aspect"),
         background_color: background_color.or_none()?,
-        base_uri: value_t!(matches, "base-uri", String).or_none()?,
+        top_level_directory: value_t!(matches, "top-level-directory", String).or_none()?,
         stylesheet: matches.value_of_os("stylesheet").map(PathBuf::from),
         unlimited: matches.is_present("unlimited"),
         keep_image_data,
