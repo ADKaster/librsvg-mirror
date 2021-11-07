@@ -463,7 +463,6 @@ impl Converter {
                 }
             };
             
-            println!("{:?}", self.top_level_directory.as_ref());
             let base_file = match self.top_level_directory.as_ref() {
                 Some(b) => Some(File::for_commandline_arg(b).child("b")),
                 None => basefile,
