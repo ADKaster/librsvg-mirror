@@ -16,9 +16,9 @@ use crate::paint_server::{PaintSource, UserSpacePaintSource};
 use crate::path_builder::Path;
 use crate::properties::{
     ClipRule, ComputedValues, Direction, FillRule, Filter, FontFamily, FontStretch, FontStyle,
-    FontVariant, FontWeight, MixBlendMode, Opacity, Overflow, PaintOrder, ShapeRendering,
-    StrokeDasharray, StrokeLinecap, StrokeLinejoin, StrokeMiterlimit, TextDecoration,
-    TextRendering, UnicodeBidi, WritingMode, XmlLang,
+    FontVariant, FontWeight, Isolation, MixBlendMode, Opacity, Overflow, PaintOrder,
+    ShapeRendering, StrokeDasharray, StrokeLinecap, StrokeLinejoin, StrokeMiterlimit,
+    TextDecoration, TextRendering, UnicodeBidi, XmlLang,
 };
 use crate::rect::Rect;
 use crate::surface_utils::shared_surface::SharedImageSurface;
@@ -47,6 +47,7 @@ pub struct StackingContext {
     pub clip_in_object_space: Option<Node>,
     pub mask: Option<Node>,
     pub mix_blend_mode: MixBlendMode,
+    pub isolation: Isolation,
 
     /// Target from an <a> element
     pub link_target: Option<String>,
@@ -121,7 +122,6 @@ pub struct Text {
 /// Font-related properties extracted from `ComputedValues`.
 pub struct FontProperties {
     pub xml_lang: XmlLang,
-    pub writing_mode: WritingMode,
     pub unicode_bidi: UnicodeBidi,
     pub direction: Direction,
     pub font_family: FontFamily,
@@ -209,6 +209,7 @@ impl StackingContext {
         });
 
         let mix_blend_mode = values.mix_blend_mode();
+        let isolation = values.isolation();
 
         StackingContext {
             element_name,
@@ -219,6 +220,7 @@ impl StackingContext {
             clip_in_object_space,
             mask,
             mix_blend_mode,
+            isolation,
             link_target: None,
         }
     }
@@ -268,14 +270,9 @@ impl FontProperties {
     ///
     /// The `writing-mode` property is passed separately, as it must come from the `<text>` element,
     /// not the `<tspan>` whose computed values are being passed.
-    pub fn new(
-        values: &ComputedValues,
-        writing_mode: WritingMode,
-        params: &NormalizeParams,
-    ) -> FontProperties {
+    pub fn new(values: &ComputedValues, params: &NormalizeParams) -> FontProperties {
         FontProperties {
             xml_lang: values.xml_lang(),
-            writing_mode,
             unicode_bidi: values.unicode_bidi(),
             direction: values.direction(),
             font_family: values.font_family(),

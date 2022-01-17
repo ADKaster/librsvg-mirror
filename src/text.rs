@@ -2,11 +2,12 @@
 
 use markup5ever::{expanded_name, local_name, namespace_url, ns};
 use std::cell::RefCell;
+use std::convert::TryFrom;
 use std::rc::Rc;
 
 use crate::bbox::BoundingBox;
 use crate::document::{AcquiredNodes, NodeId};
-use crate::drawing_ctx::{DrawingCtx, ViewParams};
+use crate::drawing_ctx::{create_pango_context, DrawingCtx, FontOptions, ViewParams};
 use crate::element::{Draw, Element, ElementResult, SetAttributes};
 use crate::error::*;
 use crate::layout::{self, FontProperties, StackingContext, Stroke, TextSpan};
@@ -22,6 +23,21 @@ use crate::rect::Rect;
 use crate::space::{xml_space_normalize, NormalizeDefault, XmlSpaceNormalize};
 use crate::transform::Transform;
 use crate::xml::Attributes;
+
+/// The state of a text layout operation.
+struct LayoutContext {
+    /// `writing-mode` property from the `<text>` element.
+    writing_mode: WritingMode,
+
+    /// Current transform in the DrawingCtx.
+    transform: Transform,
+
+    /// Font options from the DrawingCtx.
+    font_options: FontOptions,
+
+    /// For normalizing lengths.
+    view_params: ViewParams,
+}
 
 /// An absolutely-positioned array of `Span`s
 ///
@@ -41,7 +57,6 @@ struct Chunk {
     x: Option<f64>,
     y: Option<f64>,
     spans: Vec<Span>,
-    link: Option<String>,
 }
 
 struct MeasuredChunk {
@@ -51,14 +66,12 @@ struct MeasuredChunk {
     dx: f64,
     dy: f64,
     spans: Vec<MeasuredSpan>,
-    link: Option<String>,
 }
 
 struct PositionedChunk {
     next_chunk_x: f64,
     next_chunk_y: f64,
     spans: Vec<PositionedSpan>,
-    link: Option<String>,
 }
 
 struct Span {
@@ -67,6 +80,7 @@ struct Span {
     dx: f64,
     dy: f64,
     _depth: usize,
+    link_target: Option<String>,
 }
 
 struct MeasuredSpan {
@@ -76,6 +90,7 @@ struct MeasuredSpan {
     advance: (f64, f64),
     dx: f64,
     dy: f64,
+    link_target: Option<String>,
 }
 
 struct PositionedSpan {
@@ -83,6 +98,7 @@ struct PositionedSpan {
     values: Rc<ComputedValues>,
     rendered_position: (f64, f64),
     next_span_position: (f64, f64),
+    link_target: Option<String>,
 }
 
 /// A laid-out and resolved text span.
@@ -107,27 +123,22 @@ struct LayoutSpan {
 }
 
 impl Chunk {
-    fn new(values: &ComputedValues, x: Option<f64>, y: Option<f64>, link: Option<String>) -> Chunk {
+    fn new(values: &ComputedValues, x: Option<f64>, y: Option<f64>) -> Chunk {
         Chunk {
             values: Rc::new(values.clone()),
             x,
             y,
-            link,
             spans: Vec::new(),
         }
     }
 }
 
 impl MeasuredChunk {
-    fn from_chunk(
-        chunk: &Chunk,
-        text_writing_mode: WritingMode,
-        draw_ctx: &DrawingCtx,
-    ) -> MeasuredChunk {
+    fn from_chunk(layout_context: &LayoutContext, chunk: &Chunk) -> MeasuredChunk {
         let mut measured_spans: Vec<MeasuredSpan> = chunk
             .spans
             .iter()
-            .map(|span| MeasuredSpan::from_span(span, text_writing_mode, draw_ctx))
+            .map(|span| MeasuredSpan::from_span(layout_context, span))
             .collect();
 
         // The first span contains the (dx, dy) that will be applied to the whole chunk.
@@ -151,16 +162,14 @@ impl MeasuredChunk {
             dx: chunk_dx,
             dy: chunk_dy,
             spans: measured_spans,
-            link: chunk.link.clone(),
         }
     }
 }
 
 impl PositionedChunk {
     fn from_measured(
+        layout_context: &LayoutContext,
         measured: &MeasuredChunk,
-        view_params: &ViewParams,
-        text_writing_mode: WritingMode,
         chunk_x: f64,
         chunk_y: f64,
     ) -> PositionedChunk {
@@ -178,7 +187,7 @@ impl PositionedChunk {
         let mut chunk_bounds: Option<Rect> = None;
 
         for mspan in &measured.spans {
-            let params = NormalizeParams::new(&mspan.values, view_params);
+            let params = NormalizeParams::new(&mspan.values, &layout_context.view_params);
 
             let layout = mspan.layout.clone();
             let layout_size = mspan.layout_size;
@@ -199,7 +208,7 @@ impl PositionedChunk {
                 Direction::Rtl => (-advance.0, advance.1),
             };
 
-            let rendered_position = if text_writing_mode.is_horizontal() {
+            let rendered_position = if layout_context.writing_mode.is_horizontal() {
                 (start_pos.0 + dx, start_pos.1 - baseline_offset + dy)
             } else {
                 (start_pos.0 + baseline_offset + dx, start_pos.1 + dy)
@@ -222,6 +231,7 @@ impl PositionedChunk {
                 values,
                 rendered_position,
                 next_span_position: (x, y),
+                link_target: mspan.link_target.clone(),
             };
 
             positioned.push(positioned_span);
@@ -232,7 +242,7 @@ impl PositionedChunk {
         let anchor_offset = text_anchor_offset(
             measured.values.text_anchor(),
             chunk_direction,
-            text_writing_mode,
+            layout_context.writing_mode,
             chunk_bounds.unwrap_or_default(),
         );
 
@@ -257,7 +267,6 @@ impl PositionedChunk {
             next_chunk_x,
             next_chunk_y,
             spans: positioned,
-            link: measured.link.clone(),
         }
     }
 }
@@ -277,14 +286,14 @@ fn compute_baseline_offset(
 fn text_anchor_offset(
     anchor: TextAnchor,
     direction: Direction,
-    text_writing_mode: WritingMode,
+    writing_mode: WritingMode,
     chunk_bounds: Rect,
 ) -> (f64, f64) {
     let (w, h) = (chunk_bounds.width(), chunk_bounds.height());
 
     let x0 = chunk_bounds.x0;
 
-    if text_writing_mode.is_horizontal() {
+    if writing_mode.is_horizontal() {
         match (anchor, direction) {
             (TextAnchor::Start,  Direction::Ltr) => (-x0, 0.0),
             (TextAnchor::Start,  Direction::Rtl) => (-x0 - w, 0.0),
@@ -306,30 +315,40 @@ fn text_anchor_offset(
 }
 
 impl Span {
-    fn new(text: &str, values: Rc<ComputedValues>, dx: f64, dy: f64, depth: usize) -> Span {
+    fn new(
+        text: &str,
+        values: Rc<ComputedValues>,
+        dx: f64,
+        dy: f64,
+        depth: usize,
+        link_target: Option<String>,
+    ) -> Span {
         Span {
             values,
             text: text.to_string(),
             dx,
             dy,
             _depth: depth,
+            link_target,
         }
     }
 }
 
 impl MeasuredSpan {
-    fn from_span(
-        span: &Span,
-        text_writing_mode: WritingMode,
-        draw_ctx: &DrawingCtx,
-    ) -> MeasuredSpan {
+    fn from_span(layout_context: &LayoutContext, span: &Span) -> MeasuredSpan {
         let values = span.values.clone();
 
-        let view_params = draw_ctx.get_view_params();
-        let params = NormalizeParams::new(&values, &view_params);
+        let params = NormalizeParams::new(&values, &layout_context.view_params);
 
-        let properties = FontProperties::new(&values, text_writing_mode, &params);
-        let layout = create_pango_layout(draw_ctx, &properties, &span.text);
+        let properties = FontProperties::new(&values, &params);
+
+        let bidi_control = BidiControl::from_unicode_bidi_and_direction(
+            properties.unicode_bidi,
+            properties.direction,
+        );
+
+        let with_control_chars = wrap_with_direction_control_chars(&span.text, &bidi_control);
+        let layout = create_pango_layout(layout_context, &properties, &with_control_chars);
         let (w, h) = layout.size();
 
         let w = f64::from(w) / f64::from(pango::SCALE);
@@ -339,7 +358,7 @@ impl MeasuredSpan {
         assert!(w >= 0.0);
         assert!(h >= 0.0);
 
-        let advance = if text_writing_mode.is_horizontal() {
+        let advance = if layout_context.writing_mode.is_horizontal() {
             (w, 0.0)
         } else {
             (0.0, w)
@@ -352,6 +371,7 @@ impl MeasuredSpan {
             advance,
             dx: span.dx,
             dy: span.dy,
+            link_target: span.link_target.clone(),
         }
     }
 }
@@ -409,12 +429,10 @@ fn compute_text_box(
 impl PositionedSpan {
     fn layout(
         &self,
+        layout_context: &LayoutContext,
         acquired_nodes: &mut AcquiredNodes<'_>,
-        draw_ctx: &mut DrawingCtx,
-        view_params: &ViewParams,
-        link_target: Option<String>,
     ) -> LayoutSpan {
-        let params = NormalizeParams::new(&self.values, view_params);
+        let params = NormalizeParams::new(&self.values, &layout_context.view_params);
 
         let layout = self.layout.clone();
         let is_visible = self.values.is_visible();
@@ -424,7 +442,7 @@ impl PositionedSpan {
 
         let gravity = layout.context().unwrap().gravity();
 
-        let bbox = compute_text_box(&layout, x, y, draw_ctx.get_transform(), gravity);
+        let bbox = compute_text_box(&layout, x, y, layout_context.transform, gravity);
 
         let stroke_paint = self.values.stroke().0.resolve(
             acquired_nodes,
@@ -457,8 +475,8 @@ impl PositionedSpan {
             stroke_paint,
             fill_paint,
             text_rendering,
-            link_target,
             values: self.values.clone(),
+            link_target: self.link_target.clone(),
         }
     }
 }
@@ -471,7 +489,7 @@ fn children_to_chunks(
     node: &Node,
     acquired_nodes: &mut AcquiredNodes<'_>,
     cascaded: &CascadedValues<'_>,
-    draw_ctx: &mut DrawingCtx,
+    layout_context: &LayoutContext,
     dx: f64,
     dy: f64,
     depth: usize,
@@ -483,9 +501,15 @@ fn children_to_chunks(
     for child in node.children() {
         if child.is_chars() {
             let values = cascaded.get();
-            child
-                .borrow_chars()
-                .to_chunks(&child, Rc::new(values.clone()), chunks, dx, dy, depth);
+            child.borrow_chars().to_chunks(
+                &child,
+                Rc::new(values.clone()),
+                chunks,
+                dx,
+                dy,
+                depth,
+                link.clone(),
+            );
         } else {
             assert!(child.is_element());
 
@@ -496,7 +520,7 @@ fn children_to_chunks(
                         &child,
                         acquired_nodes,
                         &cascaded,
-                        draw_ctx,
+                        layout_context,
                         chunks,
                         dx,
                         dy,
@@ -506,15 +530,21 @@ fn children_to_chunks(
                 }
 
                 Element::Link(ref link) => {
-                    // TSpan::default tes all offsets to 0,
+                    // TSpan::default sets all offsets to 0,
                     // which is what we want in links.
+                    //
+                    // FIXME: This is the only place in the code where an element's method (TSpan::to_chunks)
+                    // is called with a node that is not the element itself: here, `child` is a Link, not a TSpan.
+                    //
+                    // The code works because the `tspan` is dropped immediately after calling to_chunks and no
+                    // references are retained for it.
                     let tspan = TSpan::default();
                     let cascaded = CascadedValues::new(cascaded, &child);
                     tspan.to_chunks(
                         &child,
                         acquired_nodes,
                         &cascaded,
-                        draw_ctx,
+                        layout_context,
                         chunks,
                         dx,
                         dy,
@@ -608,6 +638,7 @@ impl Chars {
         dx: f64,
         dy: f64,
         depth: usize,
+        link_target: Option<String>,
     ) -> Span {
         self.ensure_normalized_string(node, &*values);
 
@@ -617,6 +648,7 @@ impl Chars {
             dx,
             dy,
             depth,
+            link_target,
         )
     }
 
@@ -628,8 +660,9 @@ impl Chars {
         dx: f64,
         dy: f64,
         depth: usize,
+        link_target: Option<String>,
     ) {
-        let span = self.make_span(node, values, dx, dy, depth);
+        let span = self.make_span(node, values, dx, dy, depth, link_target);
         let num_chunks = chunks.len();
         assert!(num_chunks > 0);
 
@@ -655,17 +688,16 @@ impl Text {
         node: &Node,
         acquired_nodes: &mut AcquiredNodes<'_>,
         cascaded: &CascadedValues<'_>,
-        draw_ctx: &mut DrawingCtx,
+        layout_context: &LayoutContext,
         x: f64,
         y: f64,
     ) -> Vec<Chunk> {
         let mut chunks = Vec::new();
 
         let values = cascaded.get();
-        let view_params = draw_ctx.get_view_params();
-        let params = NormalizeParams::new(values, &view_params);
+        let params = NormalizeParams::new(values, &layout_context.view_params);
 
-        chunks.push(Chunk::new(values, Some(x), Some(y), None));
+        chunks.push(Chunk::new(values, Some(x), Some(y)));
 
         let dx = self.dx.to_user(&params);
         let dy = self.dy.to_user(&params);
@@ -675,7 +707,7 @@ impl Text {
             node,
             acquired_nodes,
             cascaded,
-            draw_ctx,
+            layout_context,
             dx,
             dy,
             0,
@@ -718,23 +750,28 @@ impl Draw for Text {
 
         let stacking_ctx = StackingContext::new(acquired_nodes, &elt, values.transform(), values);
 
-        let text_writing_mode = values.writing_mode();
-
         draw_ctx.with_discrete_layer(
             &stacking_ctx,
             acquired_nodes,
             values,
             clipping,
             None,
-            &mut |an, dc| {
+            &mut |an, dc, transform| {
+                let layout_context = LayoutContext {
+                    writing_mode: values.writing_mode(),
+                    transform: *transform,
+                    font_options: dc.get_font_options(),
+                    view_params: dc.get_view_params(),
+                };
+
                 let mut x = self.x.to_user(&params);
                 let mut y = self.y.to_user(&params);
 
-                let chunks = self.make_chunks(node, an, cascaded, dc, x, y);
+                let chunks = self.make_chunks(node, an, cascaded, &layout_context, x, y);
 
                 let mut measured_chunks = Vec::new();
                 for chunk in &chunks {
-                    measured_chunks.push(MeasuredChunk::from_chunk(chunk, text_writing_mode, dc));
+                    measured_chunks.push(MeasuredChunk::from_chunk(&layout_context, chunk));
                 }
 
                 let mut positioned_chunks = Vec::new();
@@ -742,13 +779,8 @@ impl Draw for Text {
                     let chunk_x = chunk.x.unwrap_or(x);
                     let chunk_y = chunk.y.unwrap_or(y);
 
-                    let positioned = PositionedChunk::from_measured(
-                        chunk,
-                        &view_params,
-                        text_writing_mode,
-                        chunk_x,
-                        chunk_y,
-                    );
+                    let positioned =
+                        PositionedChunk::from_measured(&layout_context, chunk, chunk_x, chunk_y);
 
                     x = positioned.next_chunk_x;
                     y = positioned.next_chunk_y;
@@ -756,16 +788,16 @@ impl Draw for Text {
                     positioned_chunks.push(positioned);
                 }
 
-                let view_params = dc.get_view_params();
-
                 let mut layout_spans = Vec::new();
                 for chunk in &positioned_chunks {
                     for span in &chunk.spans {
-                        layout_spans.push(span.layout(an, dc, &view_params, chunk.link.clone()));
+                        layout_spans.push(span.layout(&layout_context, an));
                     }
                 }
 
-                let text_bbox = layout_spans.iter().fold(dc.empty_bbox(), |mut bbox, span| {
+                let empty_bbox = BoundingBox::new().with_transform(*transform);
+
+                let text_bbox = layout_spans.iter().fold(empty_bbox, |mut bbox, span| {
                     if let Some(ref span_bbox) = span.bbox {
                         bbox.insert(span_bbox);
                     }
@@ -775,12 +807,16 @@ impl Draw for Text {
 
                 let mut text_spans = Vec::new();
                 for span in layout_spans {
-                    let stroke_paint =
-                        span.stroke_paint
-                            .to_user_space(&text_bbox, &view_params, &span.values);
-                    let fill_paint =
-                        span.fill_paint
-                            .to_user_space(&text_bbox, &view_params, &span.values);
+                    let stroke_paint = span.stroke_paint.to_user_space(
+                        &text_bbox,
+                        &layout_context.view_params,
+                        &span.values,
+                    );
+                    let fill_paint = span.fill_paint.to_user_space(
+                        &text_bbox,
+                        &layout_context.view_params,
+                        &span.values,
+                    );
 
                     let text_span = TextSpan {
                         layout: span.layout,
@@ -858,7 +894,7 @@ fn extract_chars_children_to_chunks_recursively(
         if child.is_chars() {
             child
                 .borrow_chars()
-                .to_chunks(&child, values, chunks, 0.0, 0.0, depth)
+                .to_chunks(&child, values, chunks, 0.0, 0.0, depth, None)
         } else {
             extract_chars_children_to_chunks_recursively(chunks, &child, values, depth + 1)
         }
@@ -895,7 +931,7 @@ impl TSpan {
         node: &Node,
         acquired_nodes: &mut AcquiredNodes<'_>,
         cascaded: &CascadedValues<'_>,
-        draw_ctx: &mut DrawingCtx,
+        layout_context: &LayoutContext,
         chunks: &mut Vec<Chunk>,
         dx: f64,
         dy: f64,
@@ -907,8 +943,7 @@ impl TSpan {
             return;
         }
 
-        let view_params = draw_ctx.get_view_params();
-        let params = NormalizeParams::new(values, &view_params);
+        let params = NormalizeParams::new(values, &layout_context.view_params);
 
         let x = self.x.map(|l| l.to_user(&params));
         let y = self.y.map(|l| l.to_user(&params));
@@ -917,7 +952,7 @@ impl TSpan {
         let span_dy = dy + self.dy.to_user(&params);
 
         if x.is_some() || y.is_some() {
-            chunks.push(Chunk::new(values, x, y, link.clone()));
+            chunks.push(Chunk::new(values, x, y));
         }
 
         children_to_chunks(
@@ -925,7 +960,7 @@ impl TSpan {
             node,
             acquired_nodes,
             cascaded,
-            draw_ctx,
+            layout_context,
             span_dx,
             span_dy,
             depth,
@@ -1008,15 +1043,6 @@ impl From<Direction> for pango::Direction {
     }
 }
 
-impl From<Direction> for pango::Alignment {
-    fn from(d: Direction) -> pango::Alignment {
-        match d {
-            Direction::Ltr => pango::Alignment::Left,
-            Direction::Rtl => pango::Alignment::Right,
-        }
-    }
-}
-
 impl From<WritingMode> for pango::Direction {
     fn from(m: WritingMode) -> pango::Direction {
         use WritingMode::*;
@@ -1038,17 +1064,131 @@ impl From<WritingMode> for pango::Gravity {
     }
 }
 
-fn create_pango_layout(draw_ctx: &DrawingCtx, props: &FontProperties, text: &str) -> pango::Layout {
-    let pango_context = draw_ctx.create_pango_context();
+/// Constants with Unicode's directional formatting characters
+///
+/// <https://unicode.org/reports/tr9/#Directional_Formatting_Characters>
+mod directional_formatting_characters {
+    /// Left-to-Right Embedding
+    ///
+    /// Treat the following text as embedded left-to-right.
+    pub const LRE: char = '\u{202a}';
+
+    /// Right-to-Left Embedding
+    ///
+    /// Treat the following text as embedded right-to-left.
+    pub const RLE: char = '\u{202b}';
+
+    /// Left-to-Right Override
+    ///
+    /// Force following characters to be treated as strong left-to-right characters.
+    pub const LRO: char = '\u{202d}';
+
+    /// Right-to-Left Override
+    ///
+    /// Force following characters to be treated as strong right-to-left characters.
+    pub const RLO: char = '\u{202e}';
+
+    /// Pop Directional Formatting
+    ///
+    /// End the scope of the last LRE, RLE, RLO, or LRO.
+    pub const PDF: char = '\u{202c}';
+
+    /// Left-to-Right Isolate
+    ///
+    /// Treat the following text as isolated and left-to-right.
+    pub const LRI: char = '\u{2066}';
+
+    /// Right-to-Left Isolate
+    ///
+    /// Treat the following text as isolated and right-to-left.
+    pub const RLI: char = '\u{2067}';
+
+    /// First Strong Isolate
+    ///
+    /// Treat the following text as isolated and in the direction of its first strong
+    /// directional character that is not inside a nested isolate.
+    pub const FSI: char = '\u{2068}';
+
+    /// Pop Directional Isolate
+    ///
+    /// End the scope of the last LRI, RLI, or FSI.
+    pub const PDI: char = '\u{2069}';
+}
+
+/// Unicode control characters to be inserted when `unicode-bidi` is specified.
+///
+/// The `unicode-bidi` property is used to change the embedding of a text span within
+/// another.  This struct contains slices with the control characters that must be
+/// inserted into the text stream at the span's limits so that the bidi/shaping engine
+/// will know what to do.
+struct BidiControl {
+    start: &'static [char],
+    end: &'static [char],
+}
+
+impl BidiControl {
+    /// Creates a `BidiControl` from the properties that determine it.
+    ///
+    /// See the table titled "Bidi control codes injected..." in
+    /// https://www.w3.org/TR/css-writing-modes-3/#unicode-bidi
+    #[rustfmt::skip]
+    fn from_unicode_bidi_and_direction(unicode_bidi: UnicodeBidi, direction: Direction) -> BidiControl {
+        use UnicodeBidi::*;
+        use Direction::*;
+        use directional_formatting_characters::*;
+
+        let (start, end) = match (unicode_bidi, direction) {
+            (Normal,          _)   => (&[][..],         &[][..]),
+            (Embed,           Ltr) => (&[LRE][..],      &[PDF][..]),
+            (Embed,           Rtl) => (&[RLE][..],      &[PDF][..]),
+            (Isolate,         Ltr) => (&[LRI][..],      &[PDI][..]),
+            (Isolate,         Rtl) => (&[RLI][..],      &[PDI][..]),
+            (BidiOverride,    Ltr) => (&[LRO][..],      &[PDF][..]),
+            (BidiOverride,    Rtl) => (&[RLO][..],      &[PDF][..]),
+            (IsolateOverride, Ltr) => (&[FSI, LRO][..], &[PDF, PDI][..]),
+            (IsolateOverride, Rtl) => (&[FSI, RLO][..], &[PDF, PDI][..]),
+            (Plaintext,       Ltr) => (&[FSI][..],      &[PDI][..]),
+            (Plaintext,       Rtl) => (&[FSI][..],      &[PDI][..]),
+        };
+
+        BidiControl { start, end }
+    }
+}
+
+/// Prepends and appends Unicode directional formatting characters.
+fn wrap_with_direction_control_chars(s: &str, bidi_control: &BidiControl) -> String {
+    let mut res =
+        String::with_capacity(s.len() + bidi_control.start.len() + bidi_control.end.len());
+
+    for &ch in bidi_control.start {
+        res.push(ch);
+    }
+
+    res.push_str(s);
+
+    for &ch in bidi_control.end {
+        res.push(ch);
+    }
+
+    res
+}
+
+fn create_pango_layout(
+    layout_context: &LayoutContext,
+    props: &FontProperties,
+    text: &str,
+) -> pango::Layout {
+    let pango_context =
+        create_pango_context(&layout_context.font_options, &layout_context.transform);
 
     if let XmlLang(Some(ref lang)) = props.xml_lang {
         pango_context.set_language(&pango::Language::from_string(lang.as_str()));
     }
 
-    pango_context.set_base_gravity(pango::Gravity::from(props.writing_mode));
+    pango_context.set_base_gravity(pango::Gravity::from(layout_context.writing_mode));
 
     match (props.unicode_bidi, props.direction) {
-        (UnicodeBidi::Override, _) | (UnicodeBidi::Embed, _) => {
+        (UnicodeBidi::BidiOverride, _) | (UnicodeBidi::Embed, _) => {
             pango_context.set_base_dir(pango::Direction::from(props.direction));
         }
 
@@ -1057,11 +1197,36 @@ fn create_pango_layout(draw_ctx: &DrawingCtx, props: &FontProperties, text: &str
         }
 
         (_, _) => {
-            pango_context.set_base_dir(pango::Direction::from(props.writing_mode));
+            pango_context.set_base_dir(pango::Direction::from(layout_context.writing_mode));
         }
     }
 
-    let mut font_desc = pango_context.font_description().unwrap();
+    let layout = pango::Layout::new(&pango_context);
+
+    let attr_list = pango::AttrList::new();
+    add_pango_attributes(&attr_list, props, 0, text.len());
+
+    layout.set_attributes(Some(&attr_list));
+    layout.set_text(text);
+    layout.set_auto_dir(false);
+
+    layout
+}
+
+/// Adds Pango attributes, suitable for a span of text, to an `AttrList`.
+fn add_pango_attributes(
+    attr_list: &pango::AttrList,
+    props: &FontProperties,
+    start_index: usize,
+    end_index: usize,
+) {
+    let start_index = u32::try_from(start_index).expect("Pango attribute index must fit in u32");
+    let end_index = u32::try_from(end_index).expect("Pango attribute index must fit in u32");
+    assert!(start_index <= end_index);
+
+    let mut attributes = Vec::new();
+
+    let mut font_desc = pango::FontDescription::new();
     font_desc.set_family(props.font_family.as_str());
     font_desc.set_style(pango::Style::from(props.font_style));
 
@@ -1074,48 +1239,43 @@ fn create_pango_layout(draw_ctx: &DrawingCtx, props: &FontProperties, text: &str
 
     font_desc.set_size(to_pango_units(props.font_size));
 
-    let layout = pango::Layout::new(&pango_context);
-    layout.set_auto_dir(false);
-    layout.set_font_description(Some(&font_desc));
+    attributes.push(pango::Attribute::new_font_desc(&font_desc));
 
-    // FIXME: For now we ignore the `line-height` property, even though we parse it.
-    // We would need to do something like this:
-    //
-    // layout.set_line_spacing(0.0); // "actually use the spacing I'll give you"
-    // layout.set_spacing(to_pango_units(???));
-    //
-    // However, Layout::set_spacing() takes an inter-line spacing (from the baseline of
-    // one line to the top of the next line), not the line height (from baseline to
-    // baseline).
-    //
-    // Maybe we need to implement layout of individual lines by hand.
-
-    let attr_list = pango::AttrList::new();
-
-    attr_list.insert(pango::Attribute::new_letter_spacing(to_pango_units(
+    attributes.push(pango::Attribute::new_letter_spacing(to_pango_units(
         props.letter_spacing,
     )));
 
+    if props.text_decoration.overline {
+        attributes.push(pango::Attribute::new_overline(pango::Overline::Single));
+    }
+
     if props.text_decoration.underline {
-        attr_list.insert(pango::Attribute::new_underline(pango::Underline::Single));
+        attributes.push(pango::Attribute::new_underline(pango::Underline::Single));
     }
 
     if props.text_decoration.strike {
-        attr_list.insert(pango::Attribute::new_strikethrough(true));
+        attributes.push(pango::Attribute::new_strikethrough(true));
     }
 
     // FIXME: Using the "smcp" OpenType feature only works for fonts that support it.  We
     // should query if the font supports small caps, and synthesize them if it doesn't.
     if props.font_variant == FontVariant::SmallCaps {
         // smcp - small capitals - https://docs.microsoft.com/en-ca/typography/opentype/spec/features_pt#smcp
-        attr_list.insert(pango::Attribute::new_font_features("'smcp' 1"));
+        attributes.push(pango::Attribute::new_font_features("'smcp' 1"));
     }
 
-    layout.set_attributes(Some(&attr_list));
-    layout.set_alignment(pango::Alignment::from(props.direction));
-    layout.set_text(text);
+    // Set the range in each attribute
 
-    layout
+    for attr in &mut attributes {
+        attr.set_start_index(start_index);
+        attr.set_end_index(end_index);
+    }
+
+    // Add the attributes to the attr_list
+
+    for attr in attributes {
+        attr_list.insert(attr);
+    }
 }
 
 #[cfg(test)]

@@ -25,9 +25,6 @@ stages:
 
 default:
   interruptible: true
-  before_script:
-    - rustc --version
-    - cargo --version
 
 .cache:
   variables:
@@ -120,13 +117,25 @@ coverage:
     RUSTDOCFLAGS: "-Zinstrument-coverage"
     LLVM_PROFILE_FILE: "coverage-%p-%m.profraw"
   before_script:
-    - apt update -yqq && apt install -yqq --no-install-recommends libgdk-pixbuf2.0-dev libpango1.0-dev libcairo2-dev lcov
+    - apt update && apt install -y --no-install-recommends libgdk-pixbuf2.0-dev libpango1.0-dev libcairo2-dev
     - rustup component add llvm-tools-preview
     - curl -L https://github.com/mozilla/grcov/releases/latest/download/grcov-linux-x86_64.tar.bz2 | tar jxf -
   script:
     - cargo +nightly test --no-fail-fast || true
-    - ./grcov . --binary-path ./target/debug/ --source-dir . --output-type lcov --llvm --ignore-not-existing --ignore "*cargo*" --output-path lcov.info
-    - lcov --summary lcov.info
+  after_script:
+    - ./grcov . --binary-path ./target/debug/ --source-dir . --output-type cobertura --llvm --branch --ignore-not-existing --ignore "*cargo*" -o coverage.xml
+    - ./grcov . --binary-path ./target/debug/ --source-dir . --output-type html --llvm --branch --ignore-not-existing --ignore "build.rs" --output-path ./target/debug/coverage/
+    - mkdir -p public/coverage
+    - cp -r target/debug/coverage/* public/coverage
+    - grep -Eo 'line-rate="[^"]+"' coverage.xml | head -n 1 | grep -Eo '[0-9.]+' | awk '{ print "Coverage:", $1 * 100 }'
+  coverage: '/Coverage: \d+\.\d+/'
+  artifacts:
+    name: ${CI_JOB_NAME}-${CI_COMMIT_REF_NAME}-${CI_COMMIT_SHA}
+    expire_in: 2 days
+    reports:
+      cobertura: coverage.xml
+    paths:
+      - public
 
 cargo_bench:
   stage: unit test
@@ -160,7 +169,7 @@ cargo_bench:
   script:
     - mkdir -p _build
     - cd _build
-    - sudo ../autogen.sh --enable-gtk-doc --enable-vala
+    - sudo ../autogen.sh --enable-vala
     - sudo -E make
     - sudo -E make check
   artifacts:
@@ -181,6 +190,8 @@ opensuse:tumbleweed:
     - .make
     # make check runs extra tests that require extra crates, hence cache is pushed
     - .cache_push
+  before_script:
+    - sudo zypper install -y python38-docutils python3-gi-docgen
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push"'
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
@@ -202,10 +213,26 @@ debian:testing:
     # TODO: delete after sudo is no longer needed on the other builds
     - mkdir -p _build
     - cd _build
-    - ../autogen.sh --enable-gtk-doc --enable-vala
+    - ../autogen.sh --enable-vala
     - make
     - make check
   allow_failure: true
+
+msys2-mingw64:
+  stage: acceptance test
+  tags:
+    - win32-ps
+  needs:
+    - job: check
+  variables:
+    MSYSTEM: "MINGW64"
+    CHERE_INVOKING: "yes"
+  script:
+    - C:\msys64\usr\bin\pacman --noconfirm -Syyuu
+    - C:\msys64\usr\bin\bash -lc "bash -x ./.gitlab-ci/test-msys2.sh"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push"'
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
 
 distcheck:
   stage: release
@@ -213,7 +240,7 @@ distcheck:
   variables:
     DESTDIR: "/tmp/distcheck"
   script:
-    - sudo ./autogen.sh --enable-gtk-doc --enable-vala
+    - sudo ./autogen.sh --enable-vala
     - sudo -E make
     - sudo -E make distcheck
   artifacts:
@@ -227,9 +254,31 @@ distcheck:
       allow_failure: true
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
 
+reference:
+  extends: '.cache'
+  stage: docs
+  needs:
+    - job: opensuse:tumbleweed
+  before_script:
+    - sudo zypper install -y python38-docutils python3-gi-docgen
+  script:
+    - mkdir -p _build
+    - cd _build
+    - sudo ../autogen.sh --enable-vala
+    - sudo -E make
+    - cd ..
+    - mkdir -p public/
+    - sudo mv _build/doc/Rsvg-2.0 public/
+  artifacts:
+    paths:
+      - public
+
 pages:
   stage: docs
   extends: '.cache'
+  needs:
+    - job: reference
+    - job: coverage
   script:
     - mkdir -p public/internals
     - sudo -E cargo doc --document-private-items --no-deps

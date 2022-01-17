@@ -22,6 +22,7 @@ test_sources =				\
 	src/predicates/mod.rs		\
 	src/predicates/pdf.rs		\
 	src/predicates/png.rs		\
+	src/predicates/svg.rs		\
 	$(NULL)
 
 test_programs = api
@@ -70,7 +71,9 @@ test_fixtures =								\
 	$(wildcard $(srcdir)/fixtures/reftests/svg1.1/resources/*)	\
 	$(wildcard $(srcdir)/fixtures/reftests/svg2/*.svg)		\
 	$(wildcard $(srcdir)/fixtures/reftests/svg2/*.png)		\
+	$(wildcard $(srcdir)/fixtures/reftests/svg2-reftests/*.svg)	\
 	$(wildcard $(srcdir)/fixtures/render-crash/*.svg)		\
+	$(wildcard $(srcdir)/fixtures/text/*.svg)		        \
 	$(wildcard $(srcdir)/fixtures/dimensions/*.svg)
 
 EXTRA_DIST +=			\

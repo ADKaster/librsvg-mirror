@@ -1,4 +1,100 @@
 ==============
+Version 2.53.0
+==============
+
+This is the first release in the new development series.  There are no
+new features, just changes to how the documentation is built.
+
+The man page for rsvg-convert is now generated from a reStructuredText
+document, and the C API reference is generated using gi-docgen.
+
+Please make sure you install python3-docutils (for rst2man) and
+gi-docgen before compiling librsvg from a tarball.
+
+- #755 - rsvg-convert's man page is now generated from reStructuredText.
+
+- #827 - Move C API reference to gi-docgen.
+
+- Test suite updates (Michael Howell).
+
+- Link against bcrypt for Visual Studio builds (Martin Hertz).
+
+==============
+Version 2.52.5
+==============
+
+Just bugfixes this time:
+
+- #812 - Fix mangled output in rsvg-convert when redirecting output to
+  a pipe on Windows (Michael Howell).
+
+- #766 - When outputting to SVG, rsvg-convert now uses the
+  width/height units specified in the command line; it always used
+  pixels before (Daniel Petri Rocha).
+
+- #814 - Fix incorrect top/left margins for SVG/PS/EPS/PDF output
+  (Daniel Petri Rocha).
+
+- #599 - Fix incorrect placement of glyphs when text has non-uniform
+  scaling in the X/Y axes.  This is not a librsvg bug, but is fixed by
+  Pango 1.49.3 and later.  Hopefully Pango 1.48.11 will be released
+  soon with this fix as well.  Note that this release of librsvg
+  cannot increase the minimum Pango version to 1.48.11 because it is
+  not released yet.
+
+Miscellaneous:
+
+- Updated crate dependencies: assert_cmd, cast, clap cssparser,
+  float-cmp, itertools, nalgebra, png, proptest, rctree, selectors,
+  system-deps.
+
+==============
+Version 2.52.4
+==============
+
+New features:
+
+- #816 - Support the isolation property from the Compositing and
+  Blending Level 1 specification.
+
+- Support Visual Studio 2022 (Chun-wei Fan).
+
+Fixes:
+
+- #818 - The opacity and mix-blend-mode properties were not being
+  applied when an element has a mask.
+
+- Fix panic when an empty group has a pattern fill and filters.
+
+- Fix the tests on Windows; the still only work when Fontconfig is
+  present (Chun-wei Fan).
+
+- Work around a bug in the cairo-rs bindings in the test suite, that
+  only manifests itself in s/390x due to its calling convention.  See
+  https://github.com/gtk-rs/gtk-rs-core/issues/335
+
+==============
+Version 2.52.3
+==============
+
+Bugfixes, mostly for text layout.  Also, text links in PDF!
+
+- #17 - Support text-decoration=overline.
+
+- #249 - Basic support for the unicode-bidi property.  Librsvg still
+  considers each tspan independently of others, which is incorrect, but
+  at least bidi-override works now for a single embedding level.
+
+- #804 - Fix placement of tspan that changes the text direction.
+
+- #805 - :lang() selector should now match lang attribute from an
+  element's parent. (Michael Howell)
+
+- #806 - Fix the text-anchor property for right-to-left text.
+
+- #807 - PDF now includes links inside text elements. (Michael Howell)
+
+==============
 Version 2.52.2
 ==============
 

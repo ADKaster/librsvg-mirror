@@ -2,8 +2,8 @@ AC_PREREQ([2.69])
 
 # Package version, the "human readable" version
 m4_define([rsvg_major_version],[2])
-m4_define([rsvg_minor_version],[52])
-m4_define([rsvg_micro_version],[2]) # Keep this in sync with Cargo.toml
+m4_define([rsvg_minor_version],[53])
+m4_define([rsvg_micro_version],[0]) # Keep this in sync with Cargo.toml and doc/librsvg.toml
 m4_define([rsvg_version],[rsvg_major_version.rsvg_minor_version.rsvg_micro_version])
 
 # Library version information.  To make a release:
@@ -66,10 +66,11 @@ GIO_REQUIRED=2.24.0
 GLIB_REQUIRED=2.50.0
 HARFBUZZ_REQUIRED=2.0.0
 LIBXML_REQUIRED=2.9.0
-PANGO_REQUIRED=1.44.0
+PANGO_REQUIRED=1.46.0
 
 dnl ===========================================================================
 
+AC_PROG_MKDIR_P
 AC_PROG_LN_S
 AC_PROG_CC
 AC_PROG_CPP
@@ -111,6 +112,20 @@ rust_version=`$RUSTC --version | sed -e 's/^rustc //g'`
 AX_COMPARE_VERSION([$rust_version],[lt],[$MINIMUM_RUST_VER], [
     AC_MSG_ERROR([librsvg needs at least rustc version $MINIMUM_RUST_VER])
 ])
+
+dnl Man page generator
+
+AC_CHECK_PROGS(RST2MAN, [rst2man rst2man.py], [no])
+AS_IF(test x$RST2MAN = xno,
+    AC_MSG_ERROR([rst2man is required.  Please install python3-docutils.])
+)
+
+dnl Gi-docgen
+
+AC_CHECK_TOOL(GI_DOCGEN, [gi-docgen], [no])
+AS_IF(test x$GI_DOCGEN = xno,
+    AC_MSG_ERROR([gi-docgen is required.  Please install it.])
+)
 
 dnl ===========================================================================
 
@@ -158,6 +173,18 @@ PKG_CHECK_MODULES([GMODULE],[gmodule-2.0])
 PKG_CHECK_MODULES([RSVG_CONVERT],[gio-2.0 "gio-${gio_backend}-2.0" gdk-pixbuf-2.0 cairo pangocairo])
 
 GLIB_TESTS
+
+AS_IF([test x"$platform" = xWindows], [
+  ## Cannot use AC_CHECK_LIB to check for function with __stdcall
+  ## calling convention.  Instead just check for the header and add the
+  ## corresponding library to the linker flags.
+  AC_CHECK_HEADER([winsock2.h], [WS2_32_LIBS=-lws2_32], [], [#include <windows.h>])
+  LIBS="$LIBS $WS2_32_LIBS"
+  AC_CHECK_HEADER([userenv.h], [USERENV_LIBS=-luserenv], [], [#include <windows.h>])
+  LIBS="$LIBS $USERENV_LIBS"
+  AC_CHECK_HEADER([bcrypt.h], [BCRYPT_LIBS=-lbcrypt], [], [#include <windows.h>])
+  LIBS="$LIBS $BCRYPT_LIBS"
+])
 
 dnl ===========================================================================
 dnl GDK-Pixbuf SVG loader
@@ -216,12 +243,6 @@ AS_IF([test "x$enable_Bsymbolic" != "xno"], [
 ])
 
 AC_SUBST([BSYMBOLIC_LDFLAG])
-
-##################################################
-# Checks for gtk-doc and docbook-tools
-##################################################
-
-GTK_DOC_CHECK([1.13],[--flavour no-tmpl])
 
 AC_SUBST([GLIB_PREFIX],[$($PKG_CONFIG --variable=prefix glib-2.0)])
 AC_SUBST([GDK_PIXBUF_PREFIX],[$($PKG_CONFIG --variable=prefix gdk-pixbuf-2.0)])
@@ -309,7 +330,6 @@ librsvg-zip
 gdk-pixbuf-loader/Makefile
 tests/Makefile
 doc/Makefile
-doc/version.xml
 win32/Makefile
 win32/config.h.win32
 win32/config-msvc.mak
@@ -337,5 +357,4 @@ librsvg-$VERSION
 	Build introspectable bindings:  ${found_introspection}
 	Build Vala bindings:            ${enable_vala}
 	Build GdkPixbuf loader:         ${enable_pixbuf_loader}
-	Build HTML documentation:       ${enable_gtk_doc}
 "

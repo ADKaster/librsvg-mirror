@@ -226,9 +226,14 @@ $(RSVG_CONVERT_BIN): $(RSVG_CONVERT_SRC)
 	$(CARGO) --locked build $(CARGO_VERBOSE) $(CARGO_TARGET_ARGS) $(CARGO_RELEASE_ARGS) --bin rsvg-convert
 
 rsvg-convert$(EXEEXT): $(RSVG_CONVERT_BIN)
-	cd $(LIBRSVG_BUILD_DIR) && mv $(RSVG_CONVERT_BIN) rsvg-convert
+	cd $(LIBRSVG_BUILD_DIR) && mv $(RSVG_CONVERT_BIN) rsvg-convert$(EXEEXT)
 
-dist_man_MANS = rsvg-convert.1
+rsvg-convert.1: rsvg-convert.rst
+	$(RST2MAN) $(top_srcdir)/rsvg-convert.rst rsvg-convert.1
+
+man1_MANS = rsvg-convert.1
+
+CLEANFILES += rsvg-convert.1
 
 dist_doc_DATA =				\
 	COMPILING.md			\
@@ -245,17 +250,15 @@ EXTRA_DIST =				\
 	NEWS				\
 	COPYING.LIB 			\
 	librsvg-zip.in 			\
-	gtk-doc.make			\
 	Rsvg-2.0-custom.vala		\
 	Rsvg-2.0.metadata		\
+	rsvg-convert.rst		\
 	glib-tap.mk			\
 	tap-driver.sh			\
 	tap-test
 
 pkgconfigdir = $(libdir)/pkgconfig
 pkgconfig_DATA = librsvg-$(RSVG_API_VERSION).pc
-
-DISTCHECK_CONFIGURE_FLAGS = --enable-gtk-doc
 
 if HAVE_INTROSPECTION
 -include $(INTROSPECTION_MAKEFILE)

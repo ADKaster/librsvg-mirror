@@ -39,3 +39,33 @@ test_svg_reference!(
     "tests/fixtures/text/span-bounds-when-offset-by-dx.svg",
     "tests/fixtures/text/span-bounds-when-offset-by-dx-ref.svg"
 );
+
+test_svg_reference!(
+    tspan_direction_change_804,
+    "tests/fixtures/text/804-tspan-direction-change.svg",
+    "tests/fixtures/text/804-tspan-direction-change-ref.svg"
+);
+
+test_svg_reference!(
+    unicode_bidi_override,
+    "tests/fixtures/text/unicode-bidi-override.svg",
+    "tests/fixtures/text/unicode-bidi-override-ref.svg"
+);
+
+test_svg_reference!(
+    display_none,
+    "tests/fixtures/text/display-none.svg",
+    "tests/fixtures/text/display-none-ref.svg"
+);
+
+test_svg_reference!(
+    visibility_hidden,
+    "tests/fixtures/text/visibility-hidden.svg",
+    "tests/fixtures/text/visibility-hidden-ref.svg"
+);
+
+test_svg_reference!(
+    visibility_hidden_x_attr,
+    "tests/fixtures/text/visibility-hidden-x-attr.svg",
+    "tests/fixtures/text/visibility-hidden-ref.svg"
+);
