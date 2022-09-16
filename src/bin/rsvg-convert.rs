@@ -1,7 +1,7 @@
 use clap::{arg_enum, crate_version, value_t};
 
 use gio::prelude::*;
-use gio::{Cancellable, FileCreateFlags, InputStream, OutputStream};
+use gio::{Cancellable, File, FileCreateFlags, InputStream, OutputStream};
 
 #[cfg(unix)]
 use gio::{UnixInputStream, UnixOutputStream};
@@ -492,6 +492,7 @@ struct Converter {
     pub export_id: Option<String>,
     pub keep_aspect_ratio: bool,
     pub background_color: Option<Color>,
+    pub top_level_directory: Option<String>,
     pub stylesheet: Option<PathBuf>,
     pub language: Language,
     pub unlimited: bool,
@@ -542,10 +543,15 @@ impl Converter {
                 }
             };
 
+            let top_level_dir = match self.top_level_directory.as_ref() {
+                Some(d) => Some(File::for_commandline_arg(d).child("d")),
+                None => basefile,
+            };
+
             let mut handle = Loader::new()
                 .with_unlimited_size(self.unlimited)
                 .keep_image_data(self.keep_image_data)
-                .read_stream(&stream, basefile.as_ref(), None::<&Cancellable>)
+                .read_stream(&stream, top_level_dir.as_ref(), None::<&Cancellable>)
                 .map_err(|e| error!("Error reading SVG {}: {}", input, e))?;
 
             if let Some(ref css) = stylesheet {
@@ -925,6 +931,14 @@ fn parse_args() -> Result<Converter, Error> {
                 .help("Set the background color using a CSS color spec"),
         )
         .arg(
+            clap::Arg::with_name("top-level-directory")
+                .short("t")
+                .long("top-level-directory")
+                .takes_value(true)
+                .value_name("uri")
+                .help("URI to a directory, whose children resolve relative references for resources"),
+        )
+        .arg(
             clap::Arg::with_name("stylesheet")
                 .short("s")
                 .long("stylesheet")
@@ -1070,6 +1084,7 @@ fn parse_args() -> Result<Converter, Error> {
             .map(lookup_id),
         keep_aspect_ratio: matches.is_present("keep_aspect"),
         background_color: background_color.or_none()?,
+        top_level_directory: value_t!(matches, "top-level-directory", String).or_none()?,
         stylesheet: matches.value_of_os("stylesheet").map(PathBuf::from),
         unlimited: matches.is_present("unlimited"),
         keep_image_data,
