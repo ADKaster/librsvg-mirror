@@ -212,9 +212,11 @@ impl Loader {
             None
         };
 
-        let load_options = LoadOptions::new(UrlResolver::new(base_url))
-            .with_unlimited_size(self.unlimited_size)
-            .keep_image_data(self.keep_image_data);
+        let load_options = LoadOptions {
+            url_resolver: UrlResolver::new(base_url),
+            unlimited_size: self.unlimited_size,
+            keep_image_data: self.keep_image_data,
+        };
 
         Ok(SvgHandle {
             handle: Handle::from_stream(

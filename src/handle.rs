@@ -24,38 +24,29 @@ pub struct LoadOptions {
     pub url_resolver: UrlResolver,
 
     /// Whether to turn off size limits in libxml2.
-    pub unlimited_size: bool,
-
-    /// Whether to keep original (undecoded) image data to embed in Cairo PDF surfaces.
-    pub keep_image_data: bool,
-}
-
-impl LoadOptions {
-    /// Creates a `LoadOptions` with defaults, and sets the `url resolver`.
-    pub fn new(url_resolver: UrlResolver) -> Self {
-        LoadOptions {
-            url_resolver,
-            unlimited_size: false,
-            keep_image_data: false,
-        }
-    }
-
-    /// Sets whether libxml2's limits on memory usage should be turned off.
     ///
     /// This should only be done for trusted data.
-    pub fn with_unlimited_size(mut self, unlimited: bool) -> Self {
-        self.unlimited_size = unlimited;
-        self
-    }
+    pub unlimited_size: bool,
 
     /// Sets whether to keep the original compressed image data from referenced JPEG/PNG images.
     ///
     /// This is only useful for rendering to Cairo PDF
     /// surfaces, which can embed the original, compressed image data instead of uncompressed
     /// RGB buffers.
-    pub fn keep_image_data(mut self, keep: bool) -> Self {
-        self.keep_image_data = keep;
-        self
+    pub keep_image_data: bool,
+}
+
+impl LoadOptions {
+    #[cfg(test)]
+    /// Creates a `LoadOptions` with defaults, and sets the `url resolver`.
+    ///
+    /// This is just used for the test suite.
+    pub fn new(url_resolver: UrlResolver) -> Self {
+        LoadOptions {
+            url_resolver,
+            unlimited_size: false,
+            keep_image_data: false,
+        }
     }
 
     /// Creates a new `LoadOptions` with a different `url resolver`.
@@ -68,8 +59,7 @@ impl LoadOptions {
 
         LoadOptions {
             url_resolver,
-            unlimited_size: self.unlimited_size,
-            keep_image_data: self.keep_image_data,
+            .. *self
         }
     }
 }
