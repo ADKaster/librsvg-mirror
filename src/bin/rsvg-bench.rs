@@ -3,6 +3,7 @@
 #![warn(unused)]
 
 use anyhow::Result;
+use cast::i32;
 use clap::{crate_version, value_parser};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -131,10 +132,18 @@ fn process_file<P: AsRef<Path>>(opt: &Opt, path: P) -> Result<()> {
 fn render_to_cairo(opt: &Opt, handle: &rsvg::SvgHandle) -> Result<(), ProcessingError> {
     let renderer = rsvg::CairoRenderer::new(handle).rasterize(opt.rasterize);
 
-    let surface = cairo::ImageSurface::create(cairo::Format::ARgb32, 100, 100)?;
+    let (w, h) = renderer
+        .intrinsic_size_in_pixels()
+        .unwrap_or((1000.0, 1000.0));
+
+    let surface_width = i32(w.ceil()).unwrap_or(1000);
+    let surface_height = i32(h.ceil()).unwrap_or(1000);
+
+    let surface =
+        cairo::ImageSurface::create(cairo::Format::ARgb32, surface_width, surface_height)?;
     let cr = cairo::Context::new(&surface)?;
 
-    let viewport = cairo::Rectangle::new(0.0, 0.0, 100.0, 100.0);
+    let viewport = cairo::Rectangle::new(0.0, 0.0, w, h);
 
     match (opt.hard_failures, renderer.render_document(&cr, &viewport)) {
         (_, Ok(_)) => Ok(()),
