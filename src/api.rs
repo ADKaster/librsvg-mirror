@@ -274,6 +274,7 @@ pub struct CairoRenderer<'a> {
     pub(crate) dpi: Dpi,
     user_language: UserLanguage,
     is_testing: bool,
+    rasterize: bool,
 }
 
 // Note that these are different than the C API's default, which is 90.
@@ -368,6 +369,7 @@ impl<'a> CairoRenderer<'a> {
             dpi: Dpi::new(DEFAULT_DPI_X, DEFAULT_DPI_Y),
             user_language: UserLanguage::new(&Language::FromEnvironment, session),
             is_testing: false,
+            rasterize: true,
         }
     }
 
@@ -403,6 +405,18 @@ impl<'a> CairoRenderer<'a> {
             user_language,
             ..self
         }
+    }
+
+    /// Controls whether rasterization is a no-op.
+    ///
+    /// This is set to `true` by default.  Rasterization can be turned off by specifing `false`, which
+    /// will turn rasterization operations into no-ops:  stroke/fill rendering, image composition,
+    /// filter rendering.
+    ///
+    /// Doing that is useful when just profiling the SVG engine, instead of the Cairo and
+    /// filters machinery.
+    pub fn rasterize(self, rasterize: bool) -> Self {
+        CairoRenderer { rasterize, ..self }
     }
 
     /// Queries the `width`, `height`, and `viewBox` attributes in an SVG document.
