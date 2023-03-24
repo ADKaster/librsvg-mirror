@@ -188,6 +188,7 @@ pub struct DrawingCtx {
 
     measuring: bool,
     testing: bool,
+    rasterize: bool,
 }
 
 pub enum DrawingMode {
@@ -208,6 +209,7 @@ pub fn draw_tree(
     dpi: Dpi,
     measuring: bool,
     testing: bool,
+    rasterize: bool,
     acquired_nodes: &mut AcquiredNodes<'_>,
 ) -> Result<BoundingBox, RenderingError> {
     let (drawsub_stack, node) = match mode {
@@ -257,6 +259,7 @@ pub fn draw_tree(
         dpi,
         measuring,
         testing,
+        rasterize,
         drawsub_stack,
     );
 
@@ -300,6 +303,7 @@ impl DrawingCtx {
         dpi: Dpi,
         measuring: bool,
         testing: bool,
+        rasterize: bool,
         drawsub_stack: Vec<Node>,
     ) -> DrawingCtx {
         let vbox = ViewBox::from(viewport);
@@ -318,6 +322,7 @@ impl DrawingCtx {
             drawsub_stack,
             measuring,
             testing,
+            rasterize,
         }
     }
 
@@ -334,15 +339,12 @@ impl DrawingCtx {
 
         DrawingCtx {
             session: self.session.clone(),
-            initial_viewport: self.initial_viewport,
-            dpi: self.dpi,
             cr_stack,
             cr,
             user_language: self.user_language.clone(),
             viewport_stack: self.viewport_stack.clone(),
             drawsub_stack: self.drawsub_stack.clone(),
-            measuring: self.measuring,
-            testing: self.testing,
+            ..*self
         }
     }
 

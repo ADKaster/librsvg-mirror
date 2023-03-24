@@ -486,6 +486,7 @@ impl<'a> CairoRenderer<'a> {
             &self.user_language,
             self.dpi,
             self.is_testing,
+            self.rasterize,
         )
     }
 
@@ -556,6 +557,7 @@ impl<'a> CairoRenderer<'a> {
             &self.user_language,
             self.dpi,
             self.is_testing,
+            self.rasterize,
         )
     }
 
@@ -628,6 +630,7 @@ impl<'a> CairoRenderer<'a> {
             &self.user_language,
             self.dpi,
             self.is_testing,
+            self.rasterize,
         )
     }
 

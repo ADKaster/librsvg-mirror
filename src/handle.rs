@@ -59,7 +59,7 @@ impl LoadOptions {
 
         LoadOptions {
             url_resolver,
-            .. *self
+            ..*self
         }
     }
 }
@@ -154,6 +154,7 @@ impl Handle {
             dpi,
             true,
             is_testing,
+            true,
             &mut AcquiredNodes::new(&self.document),
         )?;
 
@@ -218,8 +219,17 @@ impl Handle {
         user_language: &UserLanguage,
         dpi: Dpi,
         is_testing: bool,
+        rasterize: bool,
     ) -> Result<(), RenderingError> {
-        self.render_layer(cr, None, viewport, user_language, dpi, is_testing)
+        self.render_layer(
+            cr,
+            None,
+            viewport,
+            user_language,
+            dpi,
+            is_testing,
+            rasterize,
+        )
     }
 
     pub fn render_layer(
@@ -230,6 +240,7 @@ impl Handle {
         user_language: &UserLanguage,
         dpi: Dpi,
         is_testing: bool,
+        rasterize: bool,
     ) -> Result<(), RenderingError> {
         cr.status()?;
 
@@ -248,6 +259,7 @@ impl Handle {
                 dpi,
                 false,
                 is_testing,
+                rasterize,
                 &mut AcquiredNodes::new(&self.document),
             )
             .map(|_bbox| ())
@@ -275,6 +287,7 @@ impl Handle {
             dpi,
             true,
             is_testing,
+            true,
             &mut AcquiredNodes::new(&self.document),
         )
     }
@@ -311,6 +324,7 @@ impl Handle {
         user_language: &UserLanguage,
         dpi: Dpi,
         is_testing: bool,
+        rasterize: bool,
     ) -> Result<(), RenderingError> {
         cr.status()?;
 
@@ -348,6 +362,7 @@ impl Handle {
                 dpi,
                 false,
                 is_testing,
+                rasterize,
                 &mut AcquiredNodes::new(&self.document),
             )
             .map(|_bbox| ())
