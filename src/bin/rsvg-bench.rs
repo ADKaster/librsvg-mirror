@@ -129,7 +129,7 @@ fn process_file<P: AsRef<Path>>(opt: &Opt, path: P) -> Result<()> {
 }
 
 fn render_to_cairo(opt: &Opt, handle: &rsvg::SvgHandle) -> Result<(), ProcessingError> {
-    let renderer = rsvg::CairoRenderer::new(handle);
+    let renderer = rsvg::CairoRenderer::new(handle).rasterize(opt.rasterize);
 
     let surface = cairo::ImageSurface::create(cairo::Format::ARgb32, 100, 100)?;
     let cr = cairo::Context::new(&surface)?;
