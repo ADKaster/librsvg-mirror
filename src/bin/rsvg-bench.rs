@@ -26,6 +26,9 @@ struct Opt {
     /// Whether to stop all processing when a file cannot be rendered.
     hard_failures: bool,
 
+    /// Whether to rasterize to an actual buffer, or just no-op rasterization.
+    rasterize: bool,
+
     /// Input files or directories.
     inputs: Vec<PathBuf>,
 }
@@ -204,6 +207,13 @@ fn build_cli() -> clap::Command {
                 .action(clap::ArgAction::SetTrue),
         )
         .arg(
+            clap::Arg::new("rasterize")
+                .long("rasterize")
+                .value_parser(clap::builder::BoolValueParser::new())
+                .default_value("true")
+                .help("Perform rasterization or just no-op if false"),
+        )
+        .arg(
             clap::Arg::new("inputs")
                 .help("Input files or directories")
                 .value_parser(value_parser!(PathBuf))
@@ -229,6 +239,7 @@ fn main() {
         .copied()
         .expect("already provided default_value");
     let hard_failures = matches.get_flag("hard-failures");
+    let rasterize = matches.get_flag("rasterize");
 
     let inputs = if let Some(inputs) = matches.get_many("inputs") {
         inputs.cloned().collect()
@@ -242,6 +253,7 @@ fn main() {
         num_parse,
         num_render,
         hard_failures,
+        rasterize,
         inputs,
     };
 
@@ -251,6 +263,7 @@ fn main() {
     }
 
     println!("hard_failures: {:?}", opt.hard_failures);
+    println!("rasterize: {rasterize}");
 
     match run(&opt) {
         Ok(_) => (),
