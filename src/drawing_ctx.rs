@@ -1223,7 +1223,9 @@ impl DrawingCtx {
     ) -> Result<(), RenderingError> {
         let had_paint_server = self.set_paint_source(paint_source, acquired_nodes)?;
         if had_paint_server {
-            cr.stroke_preserve()?;
+            if self.rasterize {
+                cr.stroke_preserve()?;
+            }
         }
 
         Ok(())
@@ -1237,7 +1239,9 @@ impl DrawingCtx {
     ) -> Result<(), RenderingError> {
         let had_paint_server = self.set_paint_source(paint_source, acquired_nodes)?;
         if had_paint_server {
-            cr.fill_preserve()?;
+            if self.rasterize {
+                cr.fill_preserve()?;
+            }
         }
 
         Ok(())
@@ -1494,7 +1498,9 @@ impl DrawingCtx {
                             if had_paint_server {
                                 if can_use_text_as_path {
                                     path.to_cairo(&self.cr, false)?;
-                                    self.cr.fill()?;
+                                    if self.rasterize {
+                                        self.cr.fill()?;
+                                    }
                                     self.cr.new_path();
                                 } else {
                                     self.cr.move_to(span.x, span.y);
@@ -1520,7 +1526,9 @@ impl DrawingCtx {
 
                             if had_paint_server {
                                 path.to_cairo(&self.cr, false)?;
-                                self.cr.stroke()?;
+                                if self.rasterize {
+                                    self.cr.stroke()?;
+                                }
                                 self.cr.new_path();
                             }
                         }
