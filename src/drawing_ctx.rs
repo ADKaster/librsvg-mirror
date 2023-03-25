@@ -176,6 +176,7 @@ pub struct RenderOptions {
     pub measuring: bool,
     pub testing: bool,
     pub rasterize: bool,
+    pub apply_filters: bool,
 }
 
 pub struct DrawingCtx {
@@ -982,18 +983,22 @@ impl DrawingCtx {
             Ok(specs) => {
                 // Start with the surface_to_filter, and apply each filter spec in turn;
                 // the final result is our return value.
-                specs.iter().try_fold(surface_to_filter, |surface, spec| {
-                    filters::render(
-                        spec,
-                        stroke_paint_source.clone(),
-                        fill_paint_source.clone(),
-                        surface,
-                        acquired_nodes,
-                        self,
-                        *self.get_transform(),
-                        node_bbox,
-                    )
-                })
+                if self.options.apply_filters {
+                    specs.iter().try_fold(surface_to_filter, |surface, spec| {
+                        filters::render(
+                            spec,
+                            stroke_paint_source.clone(),
+                            fill_paint_source.clone(),
+                            surface,
+                            acquired_nodes,
+                            self,
+                            *self.get_transform(),
+                            node_bbox,
+                        )
+                    })
+                } else {
+                    Ok(surface_to_filter)
+                }
             }
 
             Err(e) => {

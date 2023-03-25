@@ -149,6 +149,7 @@ impl Handle {
             measuring: true,
             testing: is_testing,
             rasterize: true,
+            apply_filters: false,
         };
 
         let bbox = draw_tree(
@@ -257,6 +258,7 @@ impl Handle {
             measuring: false,
             testing: is_testing,
             rasterize,
+            apply_filters: false,
         };
 
         with_saved_cr(cr, || {
@@ -290,6 +292,7 @@ impl Handle {
             measuring: true,
             testing: is_testing,
             rasterize: true,
+            apply_filters: false,
         };
 
         draw_tree(
@@ -361,6 +364,7 @@ impl Handle {
             measuring: false,
             testing: is_testing,
             rasterize,
+            apply_filters: false,
         };
 
         with_saved_cr(cr, || {
