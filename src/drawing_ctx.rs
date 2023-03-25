@@ -170,6 +170,15 @@ struct Viewport {
     vbox: ViewBox,
 }
 
+/// Options to control the rendering process.
+#[derive(Copy, Clone)]
+pub struct RenderOptions {
+    pub measuring: bool,
+    pub testing: bool,
+    pub rasterize: bool,
+    pub apply_filters: bool,
+}
+
 pub struct DrawingCtx {
     session: Session,
 
@@ -186,8 +195,7 @@ pub struct DrawingCtx {
 
     drawsub_stack: Vec<Node>,
 
-    measuring: bool,
-    testing: bool,
+    options: RenderOptions,
 }
 
 pub enum DrawingMode {
@@ -206,8 +214,7 @@ pub fn draw_tree(
     viewport: Rect,
     user_language: &UserLanguage,
     dpi: Dpi,
-    measuring: bool,
-    testing: bool,
+    options: RenderOptions,
     acquired_nodes: &mut AcquiredNodes<'_>,
 ) -> Result<BoundingBox, RenderingError> {
     let (drawsub_stack, node) = match mode {
@@ -255,8 +262,7 @@ pub fn draw_tree(
         viewport,
         user_language.clone(),
         dpi,
-        measuring,
-        testing,
+        options,
         drawsub_stack,
     );
 
@@ -298,8 +304,7 @@ impl DrawingCtx {
         viewport: Rect,
         user_language: UserLanguage,
         dpi: Dpi,
-        measuring: bool,
-        testing: bool,
+        options: RenderOptions,
         drawsub_stack: Vec<Node>,
     ) -> DrawingCtx {
         let vbox = ViewBox::from(viewport);
@@ -316,8 +321,7 @@ impl DrawingCtx {
             user_language,
             viewport_stack: Rc::new(RefCell::new(viewport_stack)),
             drawsub_stack,
-            measuring,
-            testing,
+            options,
         }
     }
 
@@ -334,15 +338,12 @@ impl DrawingCtx {
 
         DrawingCtx {
             session: self.session.clone(),
-            initial_viewport: self.initial_viewport,
-            dpi: self.dpi,
             cr_stack,
             cr,
             user_language: self.user_language.clone(),
             viewport_stack: self.viewport_stack.clone(),
             drawsub_stack: self.drawsub_stack.clone(),
-            measuring: self.measuring,
-            testing: self.testing,
+            ..*self
         }
     }
 
@@ -382,7 +383,7 @@ impl DrawingCtx {
     }
 
     pub fn is_measuring(&self) -> bool {
-        self.measuring
+        self.options.measuring
     }
 
     pub fn get_transform(&self) -> ValidTransform {
@@ -982,18 +983,22 @@ impl DrawingCtx {
             Ok(specs) => {
                 // Start with the surface_to_filter, and apply each filter spec in turn;
                 // the final result is our return value.
-                specs.iter().try_fold(surface_to_filter, |surface, spec| {
-                    filters::render(
-                        spec,
-                        stroke_paint_source.clone(),
-                        fill_paint_source.clone(),
-                        surface,
-                        acquired_nodes,
-                        self,
-                        *self.get_transform(),
-                        node_bbox,
-                    )
-                })
+                if self.options.apply_filters {
+                    specs.iter().try_fold(surface_to_filter, |surface, spec| {
+                        filters::render(
+                            spec,
+                            stroke_paint_source.clone(),
+                            fill_paint_source.clone(),
+                            surface,
+                            acquired_nodes,
+                            self,
+                            *self.get_transform(),
+                            node_bbox,
+                        )
+                    })
+                } else {
+                    Ok(surface_to_filter)
+                }
             }
 
             Err(e) => {
@@ -1221,7 +1226,9 @@ impl DrawingCtx {
     ) -> Result<(), RenderingError> {
         let had_paint_server = self.set_paint_source(paint_source, acquired_nodes)?;
         if had_paint_server {
-            cr.stroke_preserve()?;
+            if self.options.rasterize {
+                cr.stroke_preserve()?;
+            }
         }
 
         Ok(())
@@ -1235,7 +1242,9 @@ impl DrawingCtx {
     ) -> Result<(), RenderingError> {
         let had_paint_server = self.set_paint_source(paint_source, acquired_nodes)?;
         if had_paint_server {
-            cr.fill_preserve()?;
+            if self.options.rasterize {
+                cr.fill_preserve()?;
+            }
         }
 
         Ok(())
@@ -1492,7 +1501,9 @@ impl DrawingCtx {
                             if had_paint_server {
                                 if can_use_text_as_path {
                                     path.to_cairo(&self.cr, false)?;
-                                    self.cr.fill()?;
+                                    if self.options.rasterize {
+                                        self.cr.fill()?;
+                                    }
                                     self.cr.new_path();
                                 } else {
                                     self.cr.move_to(span.x, span.y);
@@ -1518,7 +1529,9 @@ impl DrawingCtx {
 
                             if had_paint_server {
                                 path.to_cairo(&self.cr, false)?;
-                                self.cr.stroke()?;
+                                if self.options.rasterize {
+                                    self.cr.stroke()?;
+                                }
                                 self.cr.new_path();
                             }
                         }
@@ -1846,7 +1859,7 @@ impl DrawingCtx {
     /// You can use the font options later with create_pango_context().
     pub fn get_font_options(&self) -> FontOptions {
         let mut options = cairo::FontOptions::new().unwrap();
-        if self.testing {
+        if self.options.testing {
             options.set_antialias(cairo::Antialias::Gray);
         }
 

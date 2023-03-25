@@ -9,7 +9,7 @@ use crate::bbox::BoundingBox;
 use crate::css::{Origin, Stylesheet};
 use crate::document::{AcquiredNodes, Document, NodeId};
 use crate::dpi::Dpi;
-use crate::drawing_ctx::{draw_tree, with_saved_cr, DrawingMode, ViewParams};
+use crate::drawing_ctx::{draw_tree, with_saved_cr, DrawingMode, RenderOptions, ViewParams};
 use crate::error::{DefsLookupErrorKind, LoadingError, RenderingError};
 use crate::length::*;
 use crate::node::{CascadedValues, Node, NodeBorrow};
@@ -24,38 +24,29 @@ pub struct LoadOptions {
     pub url_resolver: UrlResolver,
 
     /// Whether to turn off size limits in libxml2.
-    pub unlimited_size: bool,
-
-    /// Whether to keep original (undecoded) image data to embed in Cairo PDF surfaces.
-    pub keep_image_data: bool,
-}
-
-impl LoadOptions {
-    /// Creates a `LoadOptions` with defaults, and sets the `url resolver`.
-    pub fn new(url_resolver: UrlResolver) -> Self {
-        LoadOptions {
-            url_resolver,
-            unlimited_size: false,
-            keep_image_data: false,
-        }
-    }
-
-    /// Sets whether libxml2's limits on memory usage should be turned off.
     ///
     /// This should only be done for trusted data.
-    pub fn with_unlimited_size(mut self, unlimited: bool) -> Self {
-        self.unlimited_size = unlimited;
-        self
-    }
+    pub unlimited_size: bool,
 
     /// Sets whether to keep the original compressed image data from referenced JPEG/PNG images.
     ///
     /// This is only useful for rendering to Cairo PDF
     /// surfaces, which can embed the original, compressed image data instead of uncompressed
     /// RGB buffers.
-    pub fn keep_image_data(mut self, keep: bool) -> Self {
-        self.keep_image_data = keep;
-        self
+    pub keep_image_data: bool,
+}
+
+impl LoadOptions {
+    #[cfg(test)]
+    /// Creates a `LoadOptions` with defaults, and sets the `url resolver`.
+    ///
+    /// This is just used for the test suite.
+    pub fn new(url_resolver: UrlResolver) -> Self {
+        LoadOptions {
+            url_resolver,
+            unlimited_size: false,
+            keep_image_data: false,
+        }
     }
 
     /// Creates a new `LoadOptions` with a different `url resolver`.
@@ -68,8 +59,7 @@ impl LoadOptions {
 
         LoadOptions {
             url_resolver,
-            unlimited_size: self.unlimited_size,
-            keep_image_data: self.keep_image_data,
+            ..*self
         }
     }
 }
@@ -155,6 +145,13 @@ impl Handle {
         let target = cairo::ImageSurface::create(cairo::Format::Rgb24, 1, 1)?;
         let cr = cairo::Context::new(&target)?;
 
+        let options = RenderOptions {
+            measuring: true,
+            testing: is_testing,
+            rasterize: true,
+            apply_filters: false,
+        };
+
         let bbox = draw_tree(
             self.session.clone(),
             DrawingMode::LimitToStack { node, root },
@@ -162,8 +159,7 @@ impl Handle {
             viewport,
             user_language,
             dpi,
-            true,
-            is_testing,
+            options,
             &mut AcquiredNodes::new(&self.document),
         )?;
 
@@ -228,8 +224,17 @@ impl Handle {
         user_language: &UserLanguage,
         dpi: Dpi,
         is_testing: bool,
+        rasterize: bool,
     ) -> Result<(), RenderingError> {
-        self.render_layer(cr, None, viewport, user_language, dpi, is_testing)
+        self.render_layer(
+            cr,
+            None,
+            viewport,
+            user_language,
+            dpi,
+            is_testing,
+            rasterize,
+        )
     }
 
     pub fn render_layer(
@@ -240,6 +245,7 @@ impl Handle {
         user_language: &UserLanguage,
         dpi: Dpi,
         is_testing: bool,
+        rasterize: bool,
     ) -> Result<(), RenderingError> {
         cr.status()?;
 
@@ -247,6 +253,13 @@ impl Handle {
         let root = self.document.root();
 
         let viewport = Rect::from(*viewport);
+
+        let options = RenderOptions {
+            measuring: false,
+            testing: is_testing,
+            rasterize,
+            apply_filters: false,
+        };
 
         with_saved_cr(cr, || {
             draw_tree(
@@ -256,8 +269,7 @@ impl Handle {
                 viewport,
                 user_language,
                 dpi,
-                false,
-                is_testing,
+                options,
                 &mut AcquiredNodes::new(&self.document),
             )
             .map(|_bbox| ())
@@ -276,6 +288,13 @@ impl Handle {
 
         let node = node.clone();
 
+        let options = RenderOptions {
+            measuring: true,
+            testing: is_testing,
+            rasterize: true,
+            apply_filters: false,
+        };
+
         draw_tree(
             self.session.clone(),
             DrawingMode::OnlyNode(node),
@@ -283,8 +302,7 @@ impl Handle {
             unit_rectangle(),
             user_language,
             dpi,
-            true,
-            is_testing,
+            options,
             &mut AcquiredNodes::new(&self.document),
         )
     }
@@ -321,6 +339,7 @@ impl Handle {
         user_language: &UserLanguage,
         dpi: Dpi,
         is_testing: bool,
+        rasterize: bool,
     ) -> Result<(), RenderingError> {
         cr.status()?;
 
@@ -341,6 +360,13 @@ impl Handle {
 
         // Render, transforming so element is at the new viewport's origin
 
+        let options = RenderOptions {
+            measuring: false,
+            testing: is_testing,
+            rasterize,
+            apply_filters: false,
+        };
+
         with_saved_cr(cr, || {
             let factor = (element_viewport.width() / ink_r.width())
                 .min(element_viewport.height() / ink_r.height());
@@ -356,8 +382,7 @@ impl Handle {
                 unit_rectangle(),
                 user_language,
                 dpi,
-                false,
-                is_testing,
+                options,
                 &mut AcquiredNodes::new(&self.document),
             )
             .map(|_bbox| ())

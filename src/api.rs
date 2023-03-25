@@ -212,9 +212,11 @@ impl Loader {
             None
         };
 
-        let load_options = LoadOptions::new(UrlResolver::new(base_url))
-            .with_unlimited_size(self.unlimited_size)
-            .keep_image_data(self.keep_image_data);
+        let load_options = LoadOptions {
+            url_resolver: UrlResolver::new(base_url),
+            unlimited_size: self.unlimited_size,
+            keep_image_data: self.keep_image_data,
+        };
 
         Ok(SvgHandle {
             handle: Handle::from_stream(
@@ -272,6 +274,7 @@ pub struct CairoRenderer<'a> {
     pub(crate) dpi: Dpi,
     user_language: UserLanguage,
     is_testing: bool,
+    rasterize: bool,
 }
 
 // Note that these are different than the C API's default, which is 90.
@@ -366,6 +369,7 @@ impl<'a> CairoRenderer<'a> {
             dpi: Dpi::new(DEFAULT_DPI_X, DEFAULT_DPI_Y),
             user_language: UserLanguage::new(&Language::FromEnvironment, session),
             is_testing: false,
+            rasterize: true,
         }
     }
 
@@ -401,6 +405,18 @@ impl<'a> CairoRenderer<'a> {
             user_language,
             ..self
         }
+    }
+
+    /// Controls whether rasterization is a no-op.
+    ///
+    /// This is set to `true` by default.  Rasterization can be turned off by specifing `false`, which
+    /// will turn rasterization operations into no-ops:  stroke/fill rendering, image composition,
+    /// filter rendering.
+    ///
+    /// Doing that is useful when just profiling the SVG engine, instead of the Cairo and
+    /// filters machinery.
+    pub fn rasterize(self, rasterize: bool) -> Self {
+        CairoRenderer { rasterize, ..self }
     }
 
     /// Queries the `width`, `height`, and `viewBox` attributes in an SVG document.
@@ -470,6 +486,7 @@ impl<'a> CairoRenderer<'a> {
             &self.user_language,
             self.dpi,
             self.is_testing,
+            self.rasterize,
         )
     }
 
@@ -540,6 +557,7 @@ impl<'a> CairoRenderer<'a> {
             &self.user_language,
             self.dpi,
             self.is_testing,
+            self.rasterize,
         )
     }
 
@@ -612,6 +630,7 @@ impl<'a> CairoRenderer<'a> {
             &self.user_language,
             self.dpi,
             self.is_testing,
+            self.rasterize,
         )
     }
 
