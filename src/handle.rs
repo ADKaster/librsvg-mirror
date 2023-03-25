@@ -9,7 +9,7 @@ use crate::bbox::BoundingBox;
 use crate::css::{Origin, Stylesheet};
 use crate::document::{AcquiredNodes, Document, NodeId};
 use crate::dpi::Dpi;
-use crate::drawing_ctx::{draw_tree, with_saved_cr, DrawingMode, ViewParams};
+use crate::drawing_ctx::{draw_tree, with_saved_cr, DrawingMode, RenderOptions, ViewParams};
 use crate::error::{DefsLookupErrorKind, LoadingError, RenderingError};
 use crate::length::*;
 use crate::node::{CascadedValues, Node, NodeBorrow};
@@ -145,6 +145,12 @@ impl Handle {
         let target = cairo::ImageSurface::create(cairo::Format::Rgb24, 1, 1)?;
         let cr = cairo::Context::new(&target)?;
 
+        let options = RenderOptions {
+            measuring: true,
+            testing: is_testing,
+            rasterize: true,
+        };
+
         let bbox = draw_tree(
             self.session.clone(),
             DrawingMode::LimitToStack { node, root },
@@ -152,9 +158,7 @@ impl Handle {
             viewport,
             user_language,
             dpi,
-            true,
-            is_testing,
-            true,
+            options,
             &mut AcquiredNodes::new(&self.document),
         )?;
 
@@ -249,6 +253,12 @@ impl Handle {
 
         let viewport = Rect::from(*viewport);
 
+        let options = RenderOptions {
+            measuring: false,
+            testing: is_testing,
+            rasterize,
+        };
+
         with_saved_cr(cr, || {
             draw_tree(
                 self.session.clone(),
@@ -257,9 +267,7 @@ impl Handle {
                 viewport,
                 user_language,
                 dpi,
-                false,
-                is_testing,
-                rasterize,
+                options,
                 &mut AcquiredNodes::new(&self.document),
             )
             .map(|_bbox| ())
@@ -278,6 +286,12 @@ impl Handle {
 
         let node = node.clone();
 
+        let options = RenderOptions {
+            measuring: true,
+            testing: is_testing,
+            rasterize: true,
+        };
+
         draw_tree(
             self.session.clone(),
             DrawingMode::OnlyNode(node),
@@ -285,9 +299,7 @@ impl Handle {
             unit_rectangle(),
             user_language,
             dpi,
-            true,
-            is_testing,
-            true,
+            options,
             &mut AcquiredNodes::new(&self.document),
         )
     }
@@ -345,6 +357,12 @@ impl Handle {
 
         // Render, transforming so element is at the new viewport's origin
 
+        let options = RenderOptions {
+            measuring: false,
+            testing: is_testing,
+            rasterize,
+        };
+
         with_saved_cr(cr, || {
             let factor = (element_viewport.width() / ink_r.width())
                 .min(element_viewport.height() / ink_r.height());
@@ -360,9 +378,7 @@ impl Handle {
                 unit_rectangle(),
                 user_language,
                 dpi,
-                false,
-                is_testing,
-                rasterize,
+                options,
                 &mut AcquiredNodes::new(&self.document),
             )
             .map(|_bbox| ())

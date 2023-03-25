@@ -170,6 +170,14 @@ struct Viewport {
     vbox: ViewBox,
 }
 
+/// Options to control the rendering process.
+#[derive(Copy, Clone)]
+pub struct RenderOptions {
+    pub measuring: bool,
+    pub testing: bool,
+    pub rasterize: bool,
+}
+
 pub struct DrawingCtx {
     session: Session,
 
@@ -186,9 +194,7 @@ pub struct DrawingCtx {
 
     drawsub_stack: Vec<Node>,
 
-    measuring: bool,
-    testing: bool,
-    rasterize: bool,
+    options: RenderOptions,
 }
 
 pub enum DrawingMode {
@@ -207,9 +213,7 @@ pub fn draw_tree(
     viewport: Rect,
     user_language: &UserLanguage,
     dpi: Dpi,
-    measuring: bool,
-    testing: bool,
-    rasterize: bool,
+    options: RenderOptions,
     acquired_nodes: &mut AcquiredNodes<'_>,
 ) -> Result<BoundingBox, RenderingError> {
     let (drawsub_stack, node) = match mode {
@@ -257,9 +261,7 @@ pub fn draw_tree(
         viewport,
         user_language.clone(),
         dpi,
-        measuring,
-        testing,
-        rasterize,
+        options,
         drawsub_stack,
     );
 
@@ -301,9 +303,7 @@ impl DrawingCtx {
         viewport: Rect,
         user_language: UserLanguage,
         dpi: Dpi,
-        measuring: bool,
-        testing: bool,
-        rasterize: bool,
+        options: RenderOptions,
         drawsub_stack: Vec<Node>,
     ) -> DrawingCtx {
         let vbox = ViewBox::from(viewport);
@@ -320,9 +320,7 @@ impl DrawingCtx {
             user_language,
             viewport_stack: Rc::new(RefCell::new(viewport_stack)),
             drawsub_stack,
-            measuring,
-            testing,
-            rasterize,
+            options,
         }
     }
 
@@ -384,7 +382,7 @@ impl DrawingCtx {
     }
 
     pub fn is_measuring(&self) -> bool {
-        self.measuring
+        self.options.measuring
     }
 
     pub fn get_transform(&self) -> ValidTransform {
@@ -1223,7 +1221,7 @@ impl DrawingCtx {
     ) -> Result<(), RenderingError> {
         let had_paint_server = self.set_paint_source(paint_source, acquired_nodes)?;
         if had_paint_server {
-            if self.rasterize {
+            if self.options.rasterize {
                 cr.stroke_preserve()?;
             }
         }
@@ -1239,7 +1237,7 @@ impl DrawingCtx {
     ) -> Result<(), RenderingError> {
         let had_paint_server = self.set_paint_source(paint_source, acquired_nodes)?;
         if had_paint_server {
-            if self.rasterize {
+            if self.options.rasterize {
                 cr.fill_preserve()?;
             }
         }
@@ -1498,7 +1496,7 @@ impl DrawingCtx {
                             if had_paint_server {
                                 if can_use_text_as_path {
                                     path.to_cairo(&self.cr, false)?;
-                                    if self.rasterize {
+                                    if self.options.rasterize {
                                         self.cr.fill()?;
                                     }
                                     self.cr.new_path();
@@ -1526,7 +1524,7 @@ impl DrawingCtx {
 
                             if had_paint_server {
                                 path.to_cairo(&self.cr, false)?;
-                                if self.rasterize {
+                                if self.options.rasterize {
                                     self.cr.stroke()?;
                                 }
                                 self.cr.new_path();
@@ -1856,7 +1854,7 @@ impl DrawingCtx {
     /// You can use the font options later with create_pango_context().
     pub fn get_font_options(&self) -> FontOptions {
         let mut options = cairo::FontOptions::new().unwrap();
-        if self.testing {
+        if self.options.testing {
             options.set_antialias(cairo::Antialias::Gray);
         }
 
