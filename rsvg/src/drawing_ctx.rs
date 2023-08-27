@@ -1441,6 +1441,8 @@ impl DrawingCtx {
         // viewers.
         let can_use_text_as_path = self.cr.target().type_() != cairo::SurfaceType::Pdf;
 
+        let is_text_proportional = self.cr.scaled_font().scale_matrix().xx() == self.cr.scaled_font().scale_matrix().yy();
+
         with_saved_cr(&self.cr.clone(), || {
             self.cr
                 .set_antialias(cairo::Antialias::from(span.text_rendering));
@@ -1473,7 +1475,7 @@ impl DrawingCtx {
                                 self.set_paint_source(&span.fill_paint, acquired_nodes)?;
 
                             if had_paint_server {
-                                if can_use_text_as_path {
+                                if can_use_text_as_path && !is_text_proportional {
                                     path.to_cairo(&self.cr, false)?;
                                     self.cr.fill()?;
                                     self.cr.new_path();
