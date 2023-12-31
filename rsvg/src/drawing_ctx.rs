@@ -2178,7 +2178,11 @@ fn compute_stroke_and_fill_extents(
         if let Some(matrix) = backup_matrix {
             cr.set_matrix(matrix);
         }
-        Some(Rect::new(x0, y0, x1, y1))
+        if x0 != 0.0 || y0 != 0.0 || x1 != 0.0 || y1 != 0.0 {
+            Some(Rect::new(x0, y0, x1, y1))
+        } else {
+            None
+        }
     } else {
         None
     };
