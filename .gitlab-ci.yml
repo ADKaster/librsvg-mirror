@@ -216,7 +216,7 @@ autotools build - gnomeos.45@x86_64:
     - job: check
       artifacts: false
 
-cargo test - gnomeos.nightly.@x86_64:
+.cargo test - gnomeos.nightly.@x86_64:
   extends:
     - ".container.gnomeos.nightly@x86_64"
     - .fdo.distribution-image@gnomeos
@@ -228,6 +228,12 @@ cargo test - gnomeos.nightly.@x86_64:
       artifacts: false
     - job: check
       artifacts: false
+
+cargo test - main - gnomeos.nightly.@x86_64:
+  extends:
+    - ".cargo test - gnomeos.nightly.@x86_64"
+  rules:
+    - if: $BASE_BRANCH == "main"
   parallel:
     matrix:
       - RUST_VERSION:
@@ -235,7 +241,19 @@ cargo test - gnomeos.nightly.@x86_64:
         - "${RUST_MINIMUM}"
         - "${RUST_NIGHTLY}"
 
-cargo test - gnomeos.45@x86_64:
+cargo test - stable - gnomeos.nightly.@x86_64:
+  extends:
+    - ".cargo test - gnomeos.nightly.@x86_64"
+  rules:
+    - if: $BASE_BRANCH != "main"
+  parallel:
+    matrix:
+      - RUST_VERSION:
+        - "${RUST_STABLE}"
+        - "${RUST_MINIMUM}"
+
+
+.cargo test - gnomeos.45@x86_64:
   extends:
     - ".container.gnomeos.45@x86_64"
     - .fdo.distribution-image@gnomeos
@@ -251,6 +269,30 @@ cargo test - gnomeos.45@x86_64:
         - "${RUST_STABLE}"
         - "${RUST_MINIMUM}"
         - "${RUST_NIGHTLY}"
+
+cargo test - main - gnomeos.45@x86_64:
+  extends:
+    - ".cargo test - gnomeos.45@x86_64"
+  rules:
+    - if: $BASE_BRANCH == "main"
+  parallel:
+    matrix:
+      - RUST_VERSION:
+        - "${RUST_STABLE}"
+        - "${RUST_MINIMUM}"
+        - "${RUST_NIGHTLY}"
+
+cargo test - stable - gnomeos.45@x86_64:
+  extends:
+    - ".cargo test - gnomeos.45@x86_64"
+  rules:
+    - if: $BASE_BRANCH != "main"
+  parallel:
+    matrix:
+      - RUST_VERSION:
+        - "${RUST_STABLE}"
+        - "${RUST_MINIMUM}"
+
 
 fmt:
   extends:
