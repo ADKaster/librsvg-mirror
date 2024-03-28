@@ -196,6 +196,9 @@ autotools build - gnomeos.nightly@x86_64:
     - ".container.gnomeos.nightly@x86_64"
     - .fdo.distribution-image@gnomeos
     - ".autotools build"
+  rules:
+    - if: $BASE_BRANCH == "main"
+
   needs:
     - job: gnomeos-container.nightly@x86_64
       artifacts: false
@@ -218,6 +221,8 @@ cargo test - gnomeos.nightly.@x86_64:
     - ".container.gnomeos.nightly@x86_64"
     - .fdo.distribution-image@gnomeos
     - .cargo-test
+  rules:
+    - if: $BASE_BRANCH == "main"
   needs:
     - job: gnomeos-container.nightly@x86_64
       artifacts: false
