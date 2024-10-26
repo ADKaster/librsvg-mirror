@@ -415,17 +415,12 @@ endif
 # up exactly that file from the source tree.
 includeinc = include_directories('include')
 
-# Set the suffixes up
+# Set the module suffixes up
 if host_system == 'windows'
   lib_prefix = is_msvc_style ? '' : 'lib'
   ext_dynamic = 'dll'
   ext_static = is_msvc_style ? 'lib' : 'a'
   ext_exe = '.exe'
-elif host_system in ['darwin', 'ios']
-  lib_prefix = 'lib'
-  ext_dynamic = 'dylib'
-  ext_static = 'a'
-  ext_exe = ''
 else
   lib_prefix = 'lib'
   ext_dynamic = 'so'
