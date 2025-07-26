@@ -10,6 +10,7 @@ rsvg_handle_get_pixbuf
 rsvg_handle_get_pixbuf_sub
 rsvg_handle_get_type
 rsvg_handle_has_sub
+rsvg_handle_internal_set_testing
 rsvg_handle_new
 rsvg_handle_new_from_data
 rsvg_handle_new_from_file
@@ -21,6 +22,7 @@ rsvg_handle_set_base_gfile
 rsvg_handle_set_base_uri
 rsvg_handle_set_dpi
 rsvg_handle_set_dpi_x_y
+rsvg_handle_set_stylesheet
 rsvg_handle_write
 rsvg_set_default_dpi
 rsvg_set_default_dpi_x_y
@@ -49,3 +51,6 @@ rsvg_handle_get_desc
 rsvg_handle_get_metadata
 rsvg_handle_get_title
 rsvg_term
+
+/* rsvg-defs.h--semi-public for the tests */
+rsvg_defs_lookup

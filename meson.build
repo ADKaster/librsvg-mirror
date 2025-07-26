@@ -11,6 +11,7 @@ if not ['shared', 'static'].contains(get_option('default_library'))
 endif
 
 gnome = import('gnome')
+pkg = import('pkgconfig')
 cc = meson.get_compiler('c')
 
 ver_split = meson.project_version().split('.')
@@ -32,7 +33,7 @@ glib_dep       = dependency('glib-2.0',
                             version: glib_required)
 gio_dep        = dependency('gio-2.0',
                             version: glib_required)
-libxml_dep     = dependency('libxml-2.0',
+libxml_dep     = dependency(['libxml-2.0', 'LibXml2'],
                             version: libxml_required,
                             default_options: ['python=false'])
 cairo_dep      = dependency('cairo',
@@ -52,6 +53,14 @@ croco_dep      = dependency('libcroco-0.6',
 
 libm           = cc.find_library('m', required: false)
 
+librsvg_includedir = join_paths(
+  get_option('includedir'),
+  'librsvg-@0@'.format(librsvg_api_version),
+  'librsvg'
+)
+
+pixbuf_loader_install_dir = join_paths(get_option('libdir'), 'gdk-pixbuf-2.0', '2.10.0', 'loaders')
+
 config = configuration_data()
 config.set('HAVE_PANGOFT2', pangoft2_dep.found())
 config.set('HAVE_STRINGS_H', cc.has_header('strings.h'))
@@ -65,9 +74,13 @@ features.set('LIBRSVG_MAJOR_VERSION', ver_split[0])
 features.set('LIBRSVG_MINOR_VERSION', ver_split[1])
 features.set('LIBRSVG_MICRO_VERSION', ver_split[2])
 features.set('PACKAGE_VERSION', meson.project_version())
-configure_file(input: 'librsvg-features.h.in',
-               output: 'librsvg-features.h',
-               configuration: features)
+rsvg_feature_h = configure_file(
+  input: 'librsvg-features.h.in',
+  output: 'librsvg-features.h',
+  configuration: features,
+  install: true,
+  install_dir: librsvg_includedir
+)
 
 librsvg_inc_priv = include_directories('librsvg')
 
@@ -75,6 +88,9 @@ librsvg_headers = [
   'librsvg/rsvg.h',
   'rsvg-cairo.h'
 ]
+
+install_headers(librsvg_headers,
+  install_dir : librsvg_includedir)
 
 librsvg_src = [
   'librsvg-features.c',
@@ -104,7 +120,35 @@ librsvg_src = [
   'rsvg-xml.c',
 ]
 
-enums = gnome.mkenums_simple('librsvg-enum-types', sources: librsvg_headers)
+enums = gnome.mkenums_simple(
+  'librsvg-enum-types',
+  sources: librsvg_headers,
+  install_header: true,
+  install_dir: librsvg_includedir
+)
+
+librsvg_def_file = disabler() 
+if cc.get_argument_syntax() == 'msvc' and get_option('default_library') == 'shared'
+  # can't use the cc.preprocessor() for VS 2008 or earlier
+  if cc.version().split('.')[0].to_int() >= 16
+    librsvg_symbols = cc.preprocess('rsvg.symbols', output: 'rsvg.def.pre')
+  else
+    librsvg_symbols = custom_target(
+      'rsvg.def.pre',
+      capture: true,
+      input: 'rsvg.symbols',
+      output: 'rsvg.def.pre',
+      command: cc.cmd_array() + ['-EP', '@INPUT@']
+    )
+  endif
+  librsvg_def_file = custom_target(
+    'rsvg.def',
+    depends: librsvg_symbols,
+    input: librsvg_symbols,
+    output: 'rsvg.def',
+    command: ['format-symbols.py', '@INPUT@', '@OUTPUT@']
+  )
+endif
 
 rsvg_lib = library(rsvg_ver, librsvg_src, enums,
   c_args: [
@@ -127,7 +171,8 @@ rsvg_lib = library(rsvg_ver, librsvg_src, enums,
     libm
   ],
   install: true,
-  soversion: ver_split[0]
+  soversion: ver_split[0],
+  vs_module_defs: librsvg_def_file,
 )
 
 librsvg_ld_args = []
@@ -150,8 +195,36 @@ librsvg_dep = declare_dependency(
   ]
 )
 
+subdir('gdk-pixbuf-loader')
+
 if get_option('tests').allowed()
   subdir('tests')
+endif
+
+build_gir = get_option('introspection').disable_auto_if(meson.is_cross_build())
+
+if build_gir.allowed()
+  rsvg_gir_src = librsvg_headers + [enums[1]] + [rsvg_feature_h] + librsvg_src
+  rsvg_gir_inc = [ 'GLib-2.0', 'GObject-2.0', 'Gio-2.0', 'cairo-1.0' ]
+
+  if gdk_pixbuf_dep.type_name() == 'internal'
+    rsvg_gir_inc += subproject('gdk-pixbuf').get_variable('gdkpixbuf_gir').get(0)
+  else
+    rsvg_gir_inc += 'GdkPixbuf-2.0'
+  endif
+  gdk_gir = gnome.generate_gir(rsvg_lib,
+                               sources: rsvg_gir_src,
+                               namespace: 'Rsvg',
+                               nsversion: librsvg_api_version,
+                               identifier_prefix: 'Rsvg',
+                               symbol_prefix: ['rsvg', 'librsvg'],
+                               export_packages: 'librsvg-@0@'.format(librsvg_api_version),
+                               includes: rsvg_gir_inc,
+                               header: 'librsvg/rsvg.h',
+                               install: true,
+                               extra_args: [
+                                 '-DRSVG_COMPILATION',
+                               ])
 endif
 
 if get_option('rsvg-convert').allowed()
@@ -172,7 +245,7 @@ gtk3_dep = dependency('gtk+-3.0', version: gtk3_required, required: get_option('
 if gtk3_dep.found()
   executable('rsvg-view-3', 'test-display.c',
     # These are GTK3 deprecations, so we can ignore them; they're going to stay
-    c_args: ['-Wno-deprecated-declarations'],
+    c_args: [cc.get_id() == 'msvc' ? '-wd4996' : '-Wno-deprecated-declarations'],
     include_directories: librsvg_inc_priv,
     dependencies: [
       librsvg_dep,
@@ -185,3 +258,13 @@ if gtk3_dep.found()
     install: true
   )
 endif
+
+pkg.generate(rsvg_lib,
+  subdirs : ['librsvg-@0@'.format(librsvg_api_version)],
+  version : meson.project_version(),
+  install_dir : join_paths(get_option('libdir'), 'pkgconfig'),
+  filebase : 'librsvg-@0@'.format(librsvg_api_version),
+  variables: ['svgz_supported=true', 'css_supported=true'],
+  name : 'librsvg',
+  description : 'library that renders svg files',
+)
