@@ -78,6 +78,10 @@ if __name__ == "__main__":
         
     if query == 'native-static-libs':
         query_arg = ['--print=%s' % query]
+        rustflags = os.getenv('RUSTFLAGS')
+        if rustflags:
+            rustc_cmd.extend(rustflags.split())
+
     else:
         query_arg = ['--version', '--verbose']
     rustc_cmd.extend(query_arg)
