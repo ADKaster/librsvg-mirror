@@ -6,10 +6,10 @@ include:
   - remote: "https://gitlab.freedesktop.org/alatiera/ci-templates/-/raw/104fbc7115a99a450ba926d2a96208457d77cac0/templates/gnomeos.yml"
 
 variables:
-  BASE_TAG: "2024-10-20.0-main"
-  RUST_STABLE: "1.81.0"
-  RUST_MINIMUM: "1.77.2"
-  RUST_NIGHTLY: "nightly-2024-07-14"
+  BASE_TAG: "2025-09-08.0-main"
+  RUST_STABLE: "1.82.0"
+  RUST_MINIMUM: "1.82.0"
+  RUST_NIGHTLY: "nightly"
   RUSTUP_VERSION: "1.26.0"
   GNOMEOS_STABLE: "core-47"
 
