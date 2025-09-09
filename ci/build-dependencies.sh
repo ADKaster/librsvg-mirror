@@ -13,12 +13,12 @@ set -o errexit -o pipefail -o noclobber -o nounset
 # https://gitlab.com/freedesktop-sdk/freedesktop-sdk/-/tree/master/elements/components
 
 FREETYPE2_TAG="VER-2-13-3"
-FONTCONFIG_TAG="2.15.0"
-CAIRO_TAG="1.18.2"
-HARFBUZZ_TAG="9.0.0"
-PANGO_TAG="1.54.0"
-LIBXML2_TAG="v2.13.3"
-GDK_PIXBUF_TAG="2.42.12"
+FONTCONFIG_TAG="2.17.1"
+CAIRO_TAG="1.18.4"
+HARFBUZZ_TAG="11.4.5"
+PANGO_TAG="1.57.0"
+LIBXML2_TAG="v2.14.6"
+GDK_PIXBUF_TAG="2.44.0"
 
 PARSED=$(getopt --options '' --longoptions 'prefix:,meson-flags:' --name "$0" -- "$@")
 eval set -- "$PARSED"
