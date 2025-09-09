@@ -25,10 +25,9 @@ db-path = "~/.cargo/advisory-db"
 # A list of advisory IDs to ignore. Note that ignored advisories will still
 # output a note when they are encountered.
 ignore = [
-    #"RUSTSEC-0000-0000",
-    #{ id = "RUSTSEC-0000-0000", reason = "you can specify a reason the advisory is ignored" },
-    #"a-crate-that-is-yanked@0.1.1", # you can also ignore yanked crate versions if you wish
-    #{ crate = "a-crate-that-is-yanked@0.1.1", reason = "you can specify why you are ignoring the yanked crate" },
+    { id = "RUSTSEC-2024-0436", reason = "paste is no longer maintained but there's no alternative" },
+
+    { id = "RUSTSEC-2025-0057", reason = "fxhash is no longer maintained but selectors 0.25.0 still depends on it" }
 ]
 
 # This section is considered when running `cargo deny check licenses`
@@ -43,6 +42,7 @@ allow = [
     "MIT",
     "BSD-3-Clause",
     "ISC",
+    "Unicode-3.0",
     "Unicode-DFS-2016",
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
