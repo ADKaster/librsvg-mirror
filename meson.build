@@ -21,9 +21,9 @@ cc = meson.get_compiler('c')
 # MSRV - Minimum Supported Rust Version
 # If you change this, please update these:
 #   - the "rust-version" value in Cargo.toml
-#   - the "_manual_setup" section of devel-docs/devel_environment.rst
+#   - the "Compilers and build tools" section of devel-docs/_build_dependencies.rst
 #   - the "RUST_MINIMUM" variable in ci/container_builds.yml
-msrv = '1.77.2'
+msrv = '1.85.1'
 cargo = find_program('cargo', version:'>= @0@'.format(msrv))
 cargo_wrapper = find_program('meson/cargo_wrapper.py', native: true)
 cargo_c = find_program('cargo-cbuild', version:'>= 0.9.19') # https://github.com/lu-zero/cargo-c
