@@ -1,5 +1,5 @@
 [workspace.package]
-version = "2.59.2"
+version = "2.59.3"
 authors = ["Federico Mena Quintero <federico@gnome.org>", "Many others"]
 description = """
 A library to render SVG images to Cairo surfaces. GNOME uses this to
@@ -12,7 +12,7 @@ repository = "https://gitlab.gnome.org/GNOME/librsvg/"
 categories = ["graphics", "multimedia::images", "rendering::data-formats"]
 keywords = ["svg", "cairo"]
 edition = "2021"
-rust-version = "1.77.2"
+rust-version = "1.85.1"
 
 [profile.overflow]
 inherits = "release"
@@ -69,7 +69,7 @@ nalgebra = "0.33.0"
 num-traits = "0.2"
 pango = "0.20"
 pangocairo = "0.20"
-png = "0.17.2"
+png = "0.18.0"
 predicates = "3.0.3"
 proptest = "1.0.0"
 quick-error = "2.0.0"
