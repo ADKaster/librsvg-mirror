@@ -1,234 +1,297 @@
 # -*- indent-tabs-mode: nil -*-
 
+include:
+  - local: 'ci/container_builds.yml'
+  - component: "gitlab.gnome.org/GNOME/citemplates/release-service@master"
+    inputs:
+      dist-job-name: "distcheck"
+      tarball-artifact-path: "${CI_PROJECT_NAME}-${CI_COMMIT_TAG}.tar.xz"
+
+# Enable merge request pipelines and avoid duplicate pipelines
+# https://docs.gitlab.com/ee/ci/yaml/index.html#switch-between-branch-pipelines-and-merge-request-pipelines
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"
+      when: never
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_COMMIT_BRANCH'
+
 variables:
-  # Container(OCI) images for various distros and architectures and compilers
-
-  AMD64_FEDORA_LATEST:       "registry.gitlab.gnome.org/gnome/librsvg-oci-images/amd64/fedora:latest"
-  AMD64_FEDORA_RAWHIDE:      "registry.gitlab.gnome.org/gnome/librsvg-oci-images/amd64/fedora:rawhide"
-  AMD64_OPENSUSE_TUMBLEWEED: "registry.gitlab.gnome.org/gnome/librsvg-oci-images/amd64/opensuse:tumbleweed"
-  AMD64_DEBIAN_TESTING:      "registry.gitlab.gnome.org/gnome/librsvg-oci-images/amd64/debian:testing"
-  AMD64_UBUNTU_BIONIC:       "registry.gitlab.gnome.org/gnome/librsvg-oci-images/amd64/ubuntu:18.04"
-
-  I386_DEBIAN_TESTING:       "registry.gitlab.gnome.org/gnome/librsvg-oci-images/i386/debian:testing"
-  I386_UBUNTU_BIONIC:        "registry.gitlab.gnome.org/gnome/librsvg-oci-images/i386/ubuntu:18.04"
-
-  RUSTC_1_26:                "registry.gitlab.gnome.org/gnome/librsvg-oci-images/rustc:1.26"
-  RUSTC_1_27:                "registry.gitlab.gnome.org/gnome/librsvg-oci-images/rustc:1.27"
-  RUSTC_1_28:                "registry.gitlab.gnome.org/gnome/librsvg-oci-images/rustc:1.28"
-
-  RUSTFMT_NIGHTLY:           "registry.gitlab.com/alatiera/rustfmt-oci-image/rustfmt:nightly"
-  CLIPPY_NIGHTLY:            "registry.gitlab.gnome.org/gnome/librsvg-oci-images/clippy:nightly"
+  LIBRSVG_DEBUG: "yes"
+  # Turn compiler warnings into errors
+  RUSTFLAGS: '-D warnings'
 
 stages:
-  - test
+  - container-build
+  - ci-check
+  - check
+  - build
   - lint
-  - distcheck
-  - rustc
-  - cross_distro
+  - analysis
+  - acceptance test
+  - docs
+  - deploy
 
-.test_template: &test
+default:
+  interruptible: true
+
+lint ci scripts:
+  extends:
+    - '.container.opensuse@x86_64.stable'
+    - '.fdo.distribution-image@opensuse'
+  stage: ci-check
   script:
-    # CCache Config
-    - mkdir -p ccache
-    - mkdir -p .cargo_cache
-    - export CCACHE_BASEDIR=${PWD}
-    - export CCACHE_DIR=${PWD}/ccache
-    - export CC="ccache gcc"
+    - source ci/env.sh
+    - ruff check ci
 
-    # Only stuff inside the repo directory can be cached
-    # Override the CARGO_HOME variable to force it location
-    - export CARGO_HOME="${PWD}/.cargo_cache"
+check:
+  extends:
+    - '.container.opensuse@x86_64.stable'
+    - '.fdo.distribution-image@opensuse'
+    - '.cache_push'
+  stage: check
+  needs: ['opensuse-container@x86_64.stable']
+  variables:
+    PREFIX: "/usr/local/librsvg"
+  script:
+    - source ./ci/setup-dependencies-env.sh
+    - cargo check --all-targets --workspace
 
-    - rustc --version && cargo --version
+cargo_test:
+  stage: check
+  extends:
+    - '.container.opensuse@x86_64.stable'
+    - '.fdo.distribution-image@opensuse'
+    # Tests require extra crates, hence cache is pushed
+    - '.cache_push'
+  needs:
+    - job: check
+  artifacts:
+    when: 'on_failure'
+    paths:
+      - tests/output
+    expire_in: 1 day
+  variables:
+    TESTS_OUTPUT_DIR: "${CI_PROJECT_DIR}/tests/output"
+    PREFIX: "/usr/local/librsvg"
+  script:
+    - source ./ci/setup-dependencies-env.sh
+    - cargo test --workspace -- --skip loading_crash --skip reference --skip render_crash
+
+.cargo-test:
+  extends: '.cache'
+  stage: build
+  variables:
+    TESTS_OUTPUT_DIR: "${CI_PROJECT_DIR}/tests/output"
+    PREFIX: "/usr/local/librsvg"
+  script:
+    - source ./ci/setup-dependencies-env.sh
+    - rustup default ${RUST_VERSION}
+    - cargo test --workspace
+  artifacts:
+    when: 'on_failure'
+    paths:
+      - tests/output
+    expire_in: 1 day
+
+autotools build - opensuse@x86_64.stable:
+  stage: build
+  extends:
+    - '.container.opensuse@x86_64.stable'
+    - .fdo.distribution-image@opensuse
+    # make check runs extra tests that require extra crates, hence cache is pushed
+    - .cache_push
+  needs:
+    - job: opensuse-container@x86_64.stable
+      artifacts: false
+    - job: check
+      artifacts: false
+  variables:
+    TESTS_OUTPUT_DIR: "${CI_PROJECT_DIR}/_build/tests/output"
+    PREFIX: "/usr/local/librsvg"
+  script:
+    - source ./ci/setup-dependencies-env.sh
     - mkdir -p _build
     - cd _build
     - ../autogen.sh --enable-gtk-doc --enable-vala
     - make
     - make check
-
   artifacts:
-    when: on_failure
+    when: 'always'
     paths:
+      - _build/doc/
       - _build/tests/*.log
-      - _build/tests/output/
-
-  artifacts:
-    paths:
-      - _build/*.gir
-      - _build/*.la
-      - _build/*.pc
-      - _build/*.typelib
-      - _build/*.vapi
-      - _build/.libs
-      - _build/Makefile
-      - _build/config*
-      - _build/doc
-      - _build/librsvg-zip
-      - _build/libtool
-      - _build/stamp*
-      - _build/win32
-      - compile
-      - config.guess
-      - config.h.in
-      - config.rpath
-      - config.sub
-      - depcomp
-      - gtk-doc.make
-      - install-sh
-      - ltmain.sh
-      - missing
-      - po
-      - test-driver
+      - _build/tests/output
     expire_in: 1 day
 
+cargo test - opensuse@x86_64.minimum:
+  extends:
+    - '.container.opensuse@x86_64.stable'
+    - .fdo.distribution-image@opensuse
+    - .cargo-test
+  needs:
+    - job: opensuse-container@x86_64.stable
+      artifacts: false
+    - job: check
+      artifacts: false
+  variables:
+    RUST_VERSION: ${RUST_MINIMUM}
+
+.cache:
+  variables:
+    # Only stuff inside the repo directory can be cached
+    # Override the CARGO_HOME variable to force its location
+    CARGO_HOME: "${CI_PROJECT_DIR}/cargo_cache"
+  before_script:
+    - source ./ci/env.sh
+    - mkdir -p cargo_cache
   cache:
-    # JOB_NAME - Each job will have it's own cache
-    # COMMIT_REF_SLUG = Lowercase name of the branch
-    # ^ Keep diffrerent caches for each branch
-    key: "$CI_JOB_NAME-$CI_COMMIT_REF_SLUG"
+    key:
+      files:
+        - Cargo.lock
     paths:
-      - _build/target/
-      - .cargo_cache/
-      - ccache/
+      # Rust cache
+      # https://doc.rust-lang.org/cargo/guide/cargo-home.html#caching-the-cargo-home-in-ci
+      - cargo_cache/bin
+      - cargo_cache/registry/index
+      - cargo_cache/registry/cache
+      - cargo_cache/git/db
+    policy: pull
 
-.distro_template: &distro_test
-    stage: cross_distro
-    <<: *test
+.cache_push:
+  extends: .cache
+  cache:
+    policy: pull-push
 
-.rustc_template: &rustc
-    stage: rustc
-    <<: *test
-
-# Jobs that are marked as stage 3 will only run on scheduled pipelines.
-# Ideal targets for this stage are expensive task, that only need to be run
-# on a regular time interval. Ex testing all the gcc/rustc version that we target
-.test_stage_3: &stage_3
-  only:
-    - schedules
-    - tags
-    - web
-
-# STAGE 1 TESTS
-########################################################################
-
-.fedora test:
-  image: $AMD64_FEDORA_LATEST
-  stage: test
-  allow_failure: true
-  variables:
-    LIBRSVG_DEBUG: "yes"
-  <<: *test
-
-fedora:rawhide:
-  image: $AMD64_FEDORA_RAWHIDE
-  allow_failure: true
-  variables:
-    LIBRSVG_DEBUG: "yes"
-  <<: *distro_test
-
-opensuse:tumbleweed:
-  image: $AMD64_OPENSUSE_TUMBLEWEED
-  stage: test
-  variables:
-    LIBRSVG_DEBUG: "yes"
-  <<: *test
-
-debian:testing:
-  image: $AMD64_DEBIAN_TESTING
-  allow_failure: true
-  variables:
-    LIBRSVG_DEBUG: "yes"
-  before_script:
-    - export PATH=$PATH:/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0
-  <<: *distro_test
-
-debian_i386:testing:
-  image: $I386_DEBIAN_TESTING
-  allow_failure: true
-  variables:
-    LIBRSVG_DEBUG: "yes"
-  before_script:
-    - export PATH=$PATH:/usr/lib/i386-linux-gnu/gdk-pixbuf-2.0
-  <<: *distro_test
-
-# STAGE 1 LINTS
-########################################################################
-
-# Configure and run rustfmt on nightly
-# Exits and builds fails on bad format
-rustfmt:
-  image: $RUSTFMT_NIGHTLY
+fmt:
+  extends:
+    - '.container.opensuse@x86_64.stable'
+    - '.fdo.distribution-image@opensuse'
+    - '.cache'
   stage: lint
+  needs:
+    - job: check
   script:
-    - rustc --version && cargo --version
-    - cargo fmt --version
     - cargo fmt --all -- --check
-  when: manual
 
-# Configure and run clippy on nightly
-# Only fails on errors atm.
-clippy:
-  image: $CLIPPY_NIGHTLY
+deny:
+  extends:
+    - '.container.opensuse@x86_64.stable'
+    - '.fdo.distribution-image@opensuse'
+    - '.cache'
   stage: lint
+  needs:
+    - job: check
+      artifacts: false
   script:
-    - rustc --version && cargo --version
-    - cargo install clippy --force
-    - cargo clippy --all
-  when: manual
+    - cargo deny check
 
-tarball:
-  image: $AMD64_OPENSUSE_TUMBLEWEED
+check_versions:
+  extends:
+    - '.container.opensuse@x86_64.stable'
+    - '.fdo.distribution-image@opensuse'
   stage: lint
-  dependencies:
-    - opensuse:tumbleweed
-  variables:
-    LIBRSVG_DEBUG: "yes"
+  needs:
+    - job: check
+      artifacts: false
   script:
-    - cd _build
-    - make distcheck DESTDIR=/tmp/distcheck
+    - python3 ci/check_project_version.py
+    - python3 ci/check_rust_versions.py
 
-# STAGE 3 CROSS DISTRO TESTS
-#######################################################################
 
-fedora:test_release:
-  image: $AMD64_FEDORA_LATEST
-  stage: test
+cargo_bench:
+  extends:
+    - '.container.opensuse@x86_64.stable'
+    - '.fdo.distribution-image@opensuse'
+    - '.cache'
+  stage: analysis
+  needs:
+    - job: check
+  variables:
+    PREFIX: "/usr/local/librsvg"
+  script: |
+    source ./ci/setup-dependencies-env.sh
+    BENCHES=("box_blur" "composite" "lighting" "path_parser" "pixbuf_from_surface" "pixel_iterators" "pixel_ops" "srgb" "surface_from_pixbuf")
+    git checkout ${CI_DEFAULT_BRANCH}
+    for BENCH in "${BENCHES[@]}"
+    do
+      cargo bench --bench $BENCH -- --noplot --save-baseline main
+    done
+    git checkout ${CI_COMMIT_SHA}
+    for BENCH in "${BENCHES[@]}"
+    do
+      cargo bench --bench $BENCH -- --noplot --baseline main
+      cargo bench --profile overflow --bench $BENCH -- --noplot --baseline main
+    done
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH != "main"'
+      when: manual
+      allow_failure: true
+  artifacts:
+    paths:
+      - target/criterion
+    expire_in: 1 week
+
+msys2-mingw64:
+  stage: acceptance test
+  tags:
+    - win32-ps
+  needs:
+    - job: check
+  variables:
+    MSYSTEM: "MINGW64"
+    CHERE_INVOKING: "yes"
+  script:
+    - C:\msys64\usr\bin\pacman --noconfirm -Syyuu
+    - C:\msys64\usr\bin\bash -lc "bash -x ./ci/test-msys2.sh"
+  artifacts:
+    when: 'on_failure'
+    paths:
+      - _build\tests\*.log
+      - _build\tests\output
+    expire_in: 1 day
   allow_failure: true
-  variables:
-    LIBRSVG_DEBUG: "no"
-  <<: *distro_test
-  <<: *stage_3
 
-debian:testing_release_i386:
-  image: $I386_DEBIAN_TESTING
+vs2017-x64:
+  # TODO: Uncomment this when ready to merge.
+  # rules:
+  #   - if: $CI_PROJECT_NAMESPACE == "GNOME"
+  stage: build
+  needs:
+    - job: check
+  tags:
+    - win32-ps
+  needs: []
+  script:
+    - ci/test-msvc.bat
+  artifacts:
+    when: always
+    paths:
+      - "${CI_PROJECT_DIR}/_build/meson-logs"
   allow_failure: true
+
+distcheck:
+  stage: acceptance test
+  extends:
+    - '.container.opensuse@x86_64.stable'
+    - '.fdo.distribution-image@opensuse'
+    - '.cache'
+  needs:
+    - job: check
+      artifacts: false
   variables:
+    DESTDIR: "/tmp/distcheck"
     LIBRSVG_DEBUG: "no"
-  before_script:
-    - export PATH=$PATH:/usr/lib/i386-linux-gnu/gdk-pixbuf-2.0
-  <<: *distro_test
-  <<: *stage_3
-
-# STAGE 3 RUSTC TESTS
-#######################################################################
-
-.rustc 1.26 1:
-  image: $RUSTC_1_26
-  variables:
-    LIBRSVG_DEBUG: "yes"
-  <<: *rustc
-  <<: *stage_3
-
-.rustc 1.27 2:
-  image: $RUSTC_1_27
-  variables:
-    LIBRSVG_DEBUG: "yes"
-  <<: *rustc
-  <<: *stage_3
-
-.rustc 1.28 3:
-  image: $RUSTC_1_28
-  variables:
-    LIBRSVG_DEBUG: "yes"
-  <<: *rustc
-  <<: *stage_3
+    PREFIX: "/usr/local/librsvg"
+    XML_CATALOG_FILES: "/etc/xml/catalog"
+  script:
+    - source ./ci/setup-dependencies-env.sh
+    - ./autogen.sh --enable-vala
+    - make
+    - make distcheck
+  artifacts:
+    when: 'on_success'
+    paths:
+      - librsvg-*.tar.xz
+    expire_in: 1 week
