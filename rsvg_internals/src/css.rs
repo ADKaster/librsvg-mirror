@@ -111,7 +111,7 @@ impl DeclarationList {
         }
     }
 
-    pub fn iter(&self) -> DeclarationListIter {
+    pub fn iter(&self) -> DeclarationListIter<'_> {
         DeclarationListIter(self.declarations.iter())
     }
 }

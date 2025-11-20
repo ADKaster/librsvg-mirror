@@ -527,7 +527,7 @@ impl CHandle {
         }
     }
 
-    fn get_handle_ref(&self) -> Result<Ref<Handle>, RenderingError> {
+    fn get_handle_ref(&self) -> Result<Ref<'_, Handle>, RenderingError> {
         let state = self.load_state.borrow();
 
         match *state {
