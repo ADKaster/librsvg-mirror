@@ -319,7 +319,7 @@ impl Filter for ComponentTransfer {
                 .rev()
                 .filter(|c| c.borrow().get_type() == node_type)
                 .find(|c| c.borrow().get_impl::<F>().channel() == channel)
-        };
+        }
 
         let func_r_node = get_node::<FuncR>(node, NodeType::ComponentTransferFunctionR, Channel::R);
         let func_g_node = get_node::<FuncG>(node, NodeType::ComponentTransferFunctionG, Channel::G);
