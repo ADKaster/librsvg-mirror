@@ -911,8 +911,12 @@ pub struct ParseError {
 impl Display for ParseError {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self.kind {
-            ErrorKind::UnexpectedToken => write!(f, "unexpected token at position {}", self.position),
-            ErrorKind::UnexpectedEof => write!(f, "unexpected end of data at position {}", self.position),
+            ErrorKind::UnexpectedToken => {
+                write!(f, "unexpected token at position {}", self.position)
+            }
+            ErrorKind::UnexpectedEof => {
+                write!(f, "unexpected end of data at position {}", self.position)
+            }
         }
     }
 }

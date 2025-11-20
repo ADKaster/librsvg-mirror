@@ -124,17 +124,19 @@ pub enum AcquireError {
 impl fmt::Display for AcquireError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            AcquireError::LinkNotFound(ref frag) =>
-                write!(f, "link not found: {}", frag),
+            AcquireError::LinkNotFound(ref frag) => write!(f, "link not found: {}", frag),
 
-            AcquireError::InvalidLinkType(ref frag) =>
-                write!(f, "link {} is to object of invalid type", frag),
+            AcquireError::InvalidLinkType(ref frag) => {
+                write!(f, "link {} is to object of invalid type", frag)
+            }
 
-            AcquireError::CircularReference(ref node) =>
-                write!(f, "circular reference in node {}", node),
+            AcquireError::CircularReference(ref node) => {
+                write!(f, "circular reference in node {}", node)
+            }
 
-            AcquireError::MaxReferencesExceeded =>
-                write!(f, "maximum number of references exceeded"),
+            AcquireError::MaxReferencesExceeded => {
+                write!(f, "maximum number of references exceeded")
+            }
         }
     }
 }

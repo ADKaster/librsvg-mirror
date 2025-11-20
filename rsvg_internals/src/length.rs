@@ -4,7 +4,7 @@ use std::f64::consts::*;
 use crate::drawing_ctx::ViewParams;
 use crate::error::*;
 use crate::parsers::Parse;
-use crate::parsers::{ParseError, finite_f32};
+use crate::parsers::{finite_f32, ParseError};
 use crate::properties::ComputedValues;
 
 pub type RsvgLength = Length;

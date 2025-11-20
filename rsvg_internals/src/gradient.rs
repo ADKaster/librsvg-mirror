@@ -126,7 +126,6 @@ fn fix_focus_point(fx: f64, fy: f64, cx: f64, cy: f64, radius: f64) -> (f64, f64
 pub struct NodeStop {
     /// <stop offset="..."/>
     offset: UnitInterval,
-
     // stop-color and stop-opacity are not attributes; they are properties, so
     // they go into property_defs.rs
 }
@@ -234,16 +233,31 @@ impl UnresolvedVariant {
 
     fn resolve_from_fallback(&self, fallback: &UnresolvedVariant) -> UnresolvedVariant {
         match (*self, *fallback) {
-            (UnresolvedVariant::Linear { x1, y1, x2, y2 },
-             UnresolvedVariant::Linear { x1: fx1, y1: fy1, x2: fx2, y2: fy2 }) => UnresolvedVariant::Linear {
+            (
+                UnresolvedVariant::Linear { x1, y1, x2, y2 },
+                UnresolvedVariant::Linear {
+                    x1: fx1,
+                    y1: fy1,
+                    x2: fx2,
+                    y2: fy2,
+                },
+            ) => UnresolvedVariant::Linear {
                 x1: x1.or(fx1),
                 y1: y1.or(fy1),
                 x2: x2.or(fx2),
                 y2: y2.or(fy2),
             },
 
-            (UnresolvedVariant::Radial { cx, cy, r, fx, fy },
-             UnresolvedVariant::Radial { cx: fcx, cy: fcy, r: fr, fx: ffx, fy: ffy }) => UnresolvedVariant::Radial {
+            (
+                UnresolvedVariant::Radial { cx, cy, r, fx, fy },
+                UnresolvedVariant::Radial {
+                    cx: fcx,
+                    cy: fcy,
+                    r: fr,
+                    fx: ffx,
+                    fy: ffy,
+                },
+            ) => UnresolvedVariant::Radial {
                 cx: cx.or(fcx),
                 cy: cy.or(fcy),
                 r: r.or(fr),
@@ -276,7 +290,7 @@ impl UnresolvedVariant {
                 let fy = fy.or(cy);
 
                 UnresolvedVariant::Radial { cx, cy, r, fx, fy }
-            },
+            }
         }
     }
 }
@@ -484,7 +498,13 @@ impl UnresolvedGradient {
         let stops = self.stops.clone().or_else(|| fallback.stops.clone());
         let variant = self.variant.resolve_from_fallback(&fallback.variant);
 
-        UnresolvedGradient { units, affine, spread, stops, variant }
+        UnresolvedGradient {
+            units,
+            affine,
+            spread,
+            stops,
+            variant,
+        }
     }
 
     fn resolve_from_defaults(&self) -> UnresolvedGradient {
@@ -494,7 +514,13 @@ impl UnresolvedGradient {
         let stops = self.stops.clone().or_else(|| Some(Vec::<ColorStop>::new()));
         let variant = self.variant.resolve_from_defaults();
 
-        UnresolvedGradient { units, affine, spread, stops, variant }
+        UnresolvedGradient {
+            units,
+            affine,
+            spread,
+            stops,
+            variant,
+        }
     }
 }
 
@@ -551,7 +577,7 @@ macro_rules! impl_get_unresolved {
                 }
             }
         }
-    }
+    };
 }
 impl_get_unresolved!(NodeLinearGradient);
 impl_get_unresolved!(NodeRadialGradient);
@@ -628,7 +654,10 @@ macro_rules! impl_paint_source {
                     return Ok(gradient.clone());
                 }
 
-                let Unresolved { mut gradient, mut fallback } = self.get_unresolved(node);
+                let Unresolved {
+                    mut gradient,
+                    mut fallback,
+                } = self.get_unresolved(node);
 
                 let mut stack = NodeStack::new();
 
@@ -653,7 +682,7 @@ macro_rules! impl_paint_source {
                                 a_gradient.get_unresolved(&acquired_node)
                             }
 
-                            _ => unreachable!()
+                            _ => unreachable!(),
                         };
 
                         gradient = gradient.resolve_from_fallback(&unresolved.gradient);
@@ -673,7 +702,7 @@ macro_rules! impl_paint_source {
                 Ok(gradient)
             }
         }
-    }
+    };
 }
 
 impl_paint_source!(
@@ -781,7 +810,10 @@ fn acquire_gradient<'a>(
     draw_ctx: &'a mut DrawingCtx,
     fragment: &Fragment,
 ) -> Result<AcquiredNode, AcquireError> {
-    draw_ctx.acquire_node(fragment, &[NodeType::LinearGradient, NodeType::RadialGradient])
+    draw_ctx.acquire_node(
+        fragment,
+        &[NodeType::LinearGradient, NodeType::RadialGradient],
+    )
 }
 
 #[cfg(test)]
@@ -825,7 +857,7 @@ mod tests {
             local_name!("linearGradient"),
             None,
             None,
-            Box::new(NodeLinearGradient::default())
+            Box::new(NodeLinearGradient::default()),
         ));
 
         let borrow = node.borrow();
@@ -839,7 +871,7 @@ mod tests {
             local_name!("radialGradient"),
             None,
             None,
-            Box::new(NodeRadialGradient::default())
+            Box::new(NodeRadialGradient::default()),
         ));
 
         let borrow = node.borrow();

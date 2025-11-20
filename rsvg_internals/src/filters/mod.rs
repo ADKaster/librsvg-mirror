@@ -53,11 +53,11 @@ pub trait Filter: NodeTrait {
 }
 
 macro_rules! impl_node_as_filter {
-    () => (
+    () => {
         fn as_filter(&self) -> Option<&dyn Filter> {
             Some(self)
         }
-    )
+    };
 }
 
 pub mod blend;
@@ -117,7 +117,12 @@ impl NodeTrait for Primitive {
         let primitiveunits = parent
             .and_then(|parent| {
                 if parent.borrow().get_type() == NodeType::Filter {
-                    Some(parent.borrow().get_impl::<NodeFilter>().get_primitive_units())
+                    Some(
+                        parent
+                            .borrow()
+                            .get_impl::<NodeFilter>()
+                            .get_primitive_units(),
+                    )
                 } else {
                     None
                 }
