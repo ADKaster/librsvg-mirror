@@ -4,7 +4,7 @@ include:
 variables:
   # When branching change the suffix to avoid conflicts with images
   # from the main branch
-  BASE_TAG: "2025-11-18.0-librsvg-2.46"
+  BASE_TAG: "2025-11-19.0-librsvg-2.46"
   RUST_STABLE: "1.85.0"
   RUST_MINIMUM: "1.85.0"
   RUST_NIGHTLY: "nightly"
@@ -45,6 +45,7 @@ variables:
       itstool
       libbrotli-devel
       libbz2-devel
+      libcroco-devel
       libexpat-devel
       libffi-devel
       libjson-c-devel
