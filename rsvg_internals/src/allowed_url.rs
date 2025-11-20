@@ -185,7 +185,7 @@ impl fmt::Display for AllowedUrlError {
         match self {
             HrefParseError(e) => write!(f, "URL parse error: {}", e),
             BaseRequired => write!(f, "base required"),
-            DifferentUriSchemes => write!(f, "different URI schemes"),
+            DifferentURISchemes => write!(f, "different URI schemes"),
             DisallowedScheme => write!(f, "disallowed scheme"),
             NotSiblingOrChildOfBaseFile => write!(f, "not sibling or child of base file"),
             NoQueriesAllowed => write!(f, "no queries allowed"),
