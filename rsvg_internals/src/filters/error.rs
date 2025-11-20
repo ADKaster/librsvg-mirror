@@ -47,11 +47,12 @@ impl Error for FilterError {
 impl fmt::Display for FilterError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            FilterError::BadInputSurfaceStatus(ref status)
-            | FilterError::CairoError(ref status) => {
-                write!(f, "{}: {:?}", self.description(), status)
-            }
-            _ => write!(f, "{}", self.description()),
+            FilterError::InvalidInput => write!(f, "invalid value of the `in` attribute"),
+            FilterError::BadInputSurfaceStatus(_) => write!(f, "invalid status of the input surface"),
+            FilterError::CairoError(_) => write!(f, "Cairo error"),
+            FilterError::InvalidLightSourceCount => write!(f, "invalid light source count"),
+            FilterError::LightingInputTooSmall => write!(f, "lighting filter input surface is too small (less than 2×2 pixels)"),
+            FilterError::ChildNodeInError => write!(f, "child node was in error"),
         }
     }
 }
