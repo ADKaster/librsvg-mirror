@@ -1,4 +1,4 @@
-use std::error::{self, Error};
+use std::error;
 use std::fmt;
 use std::ops::Deref;
 use url::{self, Url};
