@@ -1,5 +1,4 @@
 use crate::path_builder::*;
-use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 use std::iter::Enumerate;
 use std::str;
@@ -909,23 +908,16 @@ pub struct ParseError {
     pub kind: ErrorKind,
 }
 
-impl Error for ParseError {
-    fn description(&self) -> &str {
-        match self.kind {
-            ErrorKind::UnexpectedToken => "unexpected token",
-            ErrorKind::UnexpectedEof => "unexpected end of data",
-        }
-    }
-}
-
 impl Display for ParseError {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "error at position {}: {}",
-            self.position,
-            self.description()
-        )
+        match self.kind {
+            ErrorKind::UnexpectedToken => {
+                write!(f, "unexpected token at position {}", self.position)
+            }
+            ErrorKind::UnexpectedEof => {
+                write!(f, "unexpected end of data at position {}", self.position)
+            }
+        }
     }
 }
 

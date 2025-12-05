@@ -66,7 +66,9 @@ unsafe extern "C" fn rsvg_sax_serror_cb(user_data: *mut libc::c_void, error: xml
         column,
         cstr(error.message)
     );
-    xml2_parser.state.error(ParseFromStreamError::XmlParseError(full_error_message));
+    xml2_parser
+        .state
+        .error(ParseFromStreamError::XmlParseError(full_error_message));
 }
 
 fn free_xml_parser_and_doc(parser: xmlParserCtxtPtr) {
@@ -95,7 +97,10 @@ unsafe extern "C" fn sax_get_entity_cb(
     assert!(!name.is_null());
     let name = utf8_cstr(name);
 
-    xml2_parser.state.entity_lookup(name).unwrap_or(ptr::null_mut())
+    xml2_parser
+        .state
+        .entity_lookup(name)
+        .unwrap_or(ptr::null_mut())
 }
 
 unsafe extern "C" fn sax_entity_decl_cb(
@@ -205,11 +210,7 @@ unsafe extern "C" fn sax_processing_instruction_cb(
     assert!(!target.is_null());
     let target = utf8_cstr(target);
 
-    let data = if data.is_null() {
-        ""
-    } else {
-        utf8_cstr(data)
-    };
+    let data = if data.is_null() { "" } else { utf8_cstr(data) };
 
     xml2_parser.state.processing_instruction(target, data);
 }
@@ -305,7 +306,7 @@ unsafe extern "C" fn stream_ctx_close(context: *mut libc::c_void) -> libc::c_int
         }
     };
 
-    Box::from_raw(ctx);
+    let _ = Box::from_raw(ctx);
 
     ret
 }

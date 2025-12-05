@@ -1,11 +1,5 @@
 use cssparser::{
-    self,
-    parse_important,
-    AtRuleParser,
-    CowRcStr,
-    DeclarationParser,
-    Parser,
-    ParserInput,
+    self, parse_important, AtRuleParser, CowRcStr, DeclarationParser, Parser, ParserInput,
 };
 use std::collections::hash_map::{Entry, Iter as HashMapIter};
 use std::collections::HashMap;
@@ -111,7 +105,7 @@ impl DeclarationList {
         }
     }
 
-    pub fn iter(&self) -> DeclarationListIter {
+    pub fn iter(&self) -> DeclarationListIter<'_> {
         DeclarationListIter(self.declarations.iter())
     }
 }
@@ -282,7 +276,8 @@ impl CssRules {
     }
 
     pub fn get_matches(&self, node_data: &NodeData) -> Vec<Selector> {
-        let mut matches: Vec<_> = self.selectors_to_declarations
+        let mut matches: Vec<_> = self
+            .selectors_to_declarations
             .iter()
             .filter_map(|(selector, _)| {
                 if self.selector_matches_node(selector, node_data) {
@@ -294,7 +289,9 @@ impl CssRules {
             .map(Selector::clone)
             .collect();
 
-        matches.as_mut_slice().sort_by(|sel_a, sel_b| sel_a.specificity.cmp(&sel_b.specificity));
+        matches
+            .as_mut_slice()
+            .sort_by(|sel_a, sel_b| sel_a.specificity.cmp(&sel_b.specificity));
 
         matches
     }
@@ -417,9 +414,10 @@ unsafe extern "C" fn css_property(
                             important,
                         };
 
-                        handler_data
-                            .css_rules
-                            .add_declaration(Selector::new(&selector_name, specificity), declaration);
+                        handler_data.css_rules.add_declaration(
+                            Selector::new(&selector_name, specificity),
+                            declaration,
+                        );
                     }
                     Err(_) => (), // invalid property name or invalid value; ignore
                 }

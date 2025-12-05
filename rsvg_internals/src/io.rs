@@ -1,17 +1,8 @@
 use data_url;
 
 use gio::{
-    self,
-    BufferedInputStream,
-    BufferedInputStreamExt,
-    Cancellable,
-    ConverterInputStream,
-    File as GFile,
-    FileExt,
-    InputStream,
-    MemoryInputStream,
-    ZlibCompressorFormat,
-    ZlibDecompressor,
+    self, BufferedInputStream, BufferedInputStreamExt, Cancellable, ConverterInputStream,
+    File as GFile, FileExt, InputStream, MemoryInputStream, ZlibCompressorFormat, ZlibDecompressor,
 };
 use glib::{self, Bytes as GBytes, Cast};
 
@@ -85,13 +76,13 @@ pub fn acquire_stream(
     if uri.starts_with("data:") {
         let BinaryData { data, .. } = decode_data_uri(uri)?;
 
-//        {
-//            use std::fs::File;
-//            use std::io::prelude::*;
-//
-//            let mut file = File::create("data.bin").unwrap();
-//            file.write_all(&data).unwrap();
-//        }
+        //        {
+        //            use std::fs::File;
+        //            use std::io::prelude::*;
+        //
+        //            let mut file = File::create("data.bin").unwrap();
+        //            file.write_all(&data).unwrap();
+        //        }
 
         let stream = MemoryInputStream::new_from_bytes(&GBytes::from_owned(data));
         Ok(stream.upcast::<InputStream>())

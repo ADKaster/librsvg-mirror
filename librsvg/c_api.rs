@@ -36,11 +36,10 @@ use gobject_sys::{self, GEnumValue, GFlagsValue};
 use rsvg_internals::{
     rsvg_log, set_gerror, DefsLookupErrorKind, Dpi, Handle, IntrinsicDimensions, LoadOptions,
     LoadingError, RenderingError, RsvgDimensionData, RsvgLength, RsvgPositionData, RsvgRectangle,
-    RsvgSizeFunc, SizeCallback, RSVG_ERROR_FAILED, SharedImageSurface, SurfaceType,
+    RsvgSizeFunc, SharedImageSurface, SizeCallback, SurfaceType, RSVG_ERROR_FAILED,
 };
 
 use crate::pixbuf_utils::{empty_pixbuf, pixbuf_from_surface};
-
 
 mod handle_flags {
     // The following is entirely stolen from the auto-generated code
@@ -527,7 +526,7 @@ impl CHandle {
         }
     }
 
-    fn get_handle_ref(&self) -> Result<Ref<Handle>, RenderingError> {
+    fn get_handle_ref(&self) -> Result<Ref<'_, Handle>, RenderingError> {
         let state = self.load_state.borrow();
 
         match *state {

@@ -292,7 +292,8 @@ impl Handle {
         );
         let root = self.svg.root();
 
-        let bbox = draw_ctx.draw_node_from_stack(&CascadedValues::new_from_node(&root), &root, false)?;
+        let bbox =
+            draw_ctx.draw_node_from_stack(&CascadedValues::new_from_node(&root), &root, false)?;
 
         let ink_rect = bbox.ink_rect.map(RsvgRectangle::from).unwrap_or_default();
         let logical_rect = bbox.rect.map(RsvgRectangle::from).unwrap_or_default();

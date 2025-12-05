@@ -12,24 +12,12 @@ use crate::error::{AttributeResultExt, NodeError};
 use crate::filters::{
     context::{FilterContext, FilterOutput, FilterResult},
     light::{
-        bottom_left_normal,
-        bottom_right_normal,
-        bottom_row_normal,
-        interior_normal,
-        left_column_normal,
-        light_source::DistantLight,
-        light_source::LightSource,
-        light_source::PointLight,
-        light_source::SpotLight,
-        right_column_normal,
-        top_left_normal,
-        top_right_normal,
-        top_row_normal,
-        Normal,
+        bottom_left_normal, bottom_right_normal, bottom_row_normal, interior_normal,
+        left_column_normal, light_source::DistantLight, light_source::LightSource,
+        light_source::PointLight, light_source::SpotLight, right_column_normal, top_left_normal,
+        top_right_normal, top_row_normal, Normal,
     },
-    Filter,
-    FilterError,
-    PrimitiveWithInput,
+    Filter, FilterError, PrimitiveWithInput,
 };
 use crate::node::{CascadedValues, NodeResult, NodeTrait, NodeType, RsvgNode};
 use crate::parsers;
@@ -37,8 +25,7 @@ use crate::property_bag::PropertyBag;
 use crate::property_defs::ColorInterpolationFilters;
 use crate::surface_utils::{
     shared_surface::{SharedImageSurface, SurfaceType},
-    ImageSurfaceDataExt,
-    Pixel,
+    ImageSurfaceDataExt, Pixel,
 };
 use crate::util::clamp;
 
@@ -305,7 +292,8 @@ macro_rules! impl_lighting_filter {
 
                 if let Some((ox, oy)) = scale {
                     // Scale the input surface to match kernel_unit_length.
-                    let (new_surface, new_bounds) = input_surface.scale(bounds, 1.0 / ox, 1.0 / oy)?;
+                    let (new_surface, new_bounds) =
+                        input_surface.scale(bounds, 1.0 / ox, 1.0 / oy)?;
 
                     input_surface = new_surface;
                     bounds = new_bounds;
@@ -342,19 +330,15 @@ macro_rules! impl_lighting_filter {
 
                             // compute the factor just once for the three colors
                             let factor = self.compute_factor(normal, light_vector);
-                            let compute = |x| (clamp(factor * f64::from(x), 0.0, 255.0) + 0.5) as u8;
+                            let compute =
+                                |x| (clamp(factor * f64::from(x), 0.0, 255.0) + 0.5) as u8;
 
                             let r = compute(light_color.red);
                             let g = compute(light_color.green);
                             let b = compute(light_color.blue);
                             let a = $alpha_func(r, g, b);
 
-                            let output_pixel = Pixel {
-                                r,
-                                g,
-                                b,
-                                a,
-                            };
+                            let output_pixel = Pixel { r, g, b, a };
 
                             output_slice.set_pixel(output_stride, output_pixel, x, y - base_y);
                         };
@@ -506,7 +490,7 @@ macro_rules! impl_lighting_filter {
                 true
             }
         }
-    }
+    };
 }
 
 const fn diffuse_alpha(_r: u8, _g: u8, _b: u8) -> u8 {

@@ -1,4 +1,4 @@
-use std::error::{self, Error};
+use std::error;
 use std::fmt;
 use std::ops::Deref;
 use url::{self, Url};
@@ -103,7 +103,7 @@ impl AllowedUrl {
         // if the last path segment is empty - it will not be empty for a normal file.
 
         if let Some(segments) = url.path_segments() {
-          if segments
+            if segments
                 .last()
                 .expect("URL path segments always contain at last 1 element")
                 .is_empty()
@@ -185,7 +185,7 @@ impl fmt::Display for AllowedUrlError {
         match self {
             HrefParseError(e) => write!(f, "URL parse error: {}", e),
             BaseRequired => write!(f, "base required"),
-            DifferentUriSchemes => write!(f, "different URI schemes"),
+            DifferentURISchemes => write!(f, "different URI schemes"),
             DisallowedScheme => write!(f, "disallowed scheme"),
             NotSiblingOrChildOfBaseFile => write!(f, "not sibling or child of base file"),
             NoQueriesAllowed => write!(f, "no queries allowed"),
@@ -345,8 +345,9 @@ mod tests {
     fn allows_relative() {
         let resolved = AllowedUrl::from_href(
             "foo.svg",
-            Some(url_from_test_fixtures("../tests/fixtures/loading/bar.svg")).as_ref()
-        ).unwrap();
+            Some(url_from_test_fixtures("../tests/fixtures/loading/bar.svg")).as_ref(),
+        )
+        .unwrap();
 
         let resolved_str = resolved.as_str();
         assert!(resolved_str.ends_with("/loading/foo.svg"));
@@ -357,9 +358,10 @@ mod tests {
         let sibling = url_from_test_fixtures("../tests/fixtures/loading/foo.svg");
         let resolved = AllowedUrl::from_href(
             sibling.as_str(),
-            Some(url_from_test_fixtures("../tests/fixtures/loading/bar.svg")).as_ref()
-        ).unwrap();
-        
+            Some(url_from_test_fixtures("../tests/fixtures/loading/bar.svg")).as_ref(),
+        )
+        .unwrap();
+
         let resolved_str = resolved.as_str();
         assert!(resolved_str.ends_with("/loading/foo.svg"));
     }
@@ -369,9 +371,10 @@ mod tests {
         let child_of_sibling = url_from_test_fixtures("../tests/fixtures/loading/subdir/baz.svg");
         let resolved = AllowedUrl::from_href(
             child_of_sibling.as_str(),
-            Some(url_from_test_fixtures("../tests/fixtures/loading/bar.svg")).as_ref()
-        ).unwrap();
-        
+            Some(url_from_test_fixtures("../tests/fixtures/loading/bar.svg")).as_ref(),
+        )
+        .unwrap();
+
         let resolved_str = resolved.as_str();
         assert!(resolved_str.ends_with("/loading/subdir/baz.svg"));
     }
@@ -404,36 +407,31 @@ mod tests {
     fn disallows_weird_relative_uris() {
         let base_url = url_from_test_fixtures("../tests/fixtures/loading/bar.svg");
 
-        assert!(
-            AllowedUrl::from_href(
-                ".@../../../../../../../../../../etc/passwd",
-                Some(&base_url),
-            ).is_err()
-        );
-        assert!(
-            AllowedUrl::from_href(
-                ".$../../../../../../../../../../etc/passwd",
-                Some(&base_url),
-            ).is_err()
-        );
-        assert!(
-            AllowedUrl::from_href(
-                ".%../../../../../../../../../../etc/passwd",
-                Some(&base_url),
-            ).is_err()
-        );
-        assert!(
-            AllowedUrl::from_href(
-                ".*../../../../../../../../../../etc/passwd",
-                Some(&base_url),
-            ).is_err()
-        );
-        assert!(
-            AllowedUrl::from_href(
-                "~/../../../../../../../../../../etc/passwd",
-                Some(&base_url),
-            ).is_err()
-        );
+        assert!(AllowedUrl::from_href(
+            ".@../../../../../../../../../../etc/passwd",
+            Some(&base_url),
+        )
+        .is_err());
+        assert!(AllowedUrl::from_href(
+            ".$../../../../../../../../../../etc/passwd",
+            Some(&base_url),
+        )
+        .is_err());
+        assert!(AllowedUrl::from_href(
+            ".%../../../../../../../../../../etc/passwd",
+            Some(&base_url),
+        )
+        .is_err());
+        assert!(AllowedUrl::from_href(
+            ".*../../../../../../../../../../etc/passwd",
+            Some(&base_url),
+        )
+        .is_err());
+        assert!(AllowedUrl::from_href(
+            "~/../../../../../../../../../../etc/passwd",
+            Some(&base_url),
+        )
+        .is_err());
     }
 
     #[test]
@@ -446,7 +444,10 @@ mod tests {
             _ => panic!(),
         }
 
-        match AllowedUrl::from_href(".#../../../../../../../../../../etc/passwd", Some(&base_url)) {
+        match AllowedUrl::from_href(
+            ".#../../../../../../../../../../etc/passwd",
+            Some(&base_url),
+        ) {
             Err(AllowedUrlError::NoFragmentIdentifierAllowed) => (),
             _ => panic!(),
         }
@@ -458,11 +459,14 @@ mod tests {
         // This is because they should have been stripped before calling that function,
         // by the Iri machinery.
 
-        match AllowedUrl::from_href("bar.svg#fragment", Some(Url::parse("https://example.com/foo.svg").unwrap()).as_ref()) {
+        match AllowedUrl::from_href(
+            "bar.svg#fragment",
+            Some(Url::parse("https://example.com/foo.svg").unwrap()).as_ref(),
+        ) {
             Err(AllowedUrlError::NoFragmentIdentifierAllowed) => (),
             _ => panic!(),
         }
-     }
+    }
 
     #[test]
     fn parses_href() {

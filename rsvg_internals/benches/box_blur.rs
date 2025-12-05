@@ -3,17 +3,11 @@ extern crate criterion;
 use criterion::Criterion;
 
 use cairo;
-use cairo_sys;
 use rsvg_internals;
 
 use rsvg_internals::rect::IRect;
 use rsvg_internals::surface_utils::shared_surface::{
-    AlphaOnly,
-    Horizontal,
-    NotAlphaOnly,
-    SharedImageSurface,
-    SurfaceType,
-    Vertical,
+    AlphaOnly, Horizontal, NotAlphaOnly, SharedImageSurface, SurfaceType, Vertical,
 };
 
 const SURFACE_SIDE: i32 = 512;
