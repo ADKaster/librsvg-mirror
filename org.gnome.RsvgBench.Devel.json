@@ -1,0 +1,49 @@
+{
+    "id": "org.gnome.RsvgBench.Devel",
+    "runtime": "org.gnome.Platform",
+    "runtime-version": "46",
+    "sdk": "org.gnome.Sdk",
+    "sdk-extensions": [
+        "org.freedesktop.Sdk.Extension.rust-nightly",
+        "org.freedesktop.Sdk.Extension.llvm16"
+    ],
+    "command": "rsvg-bench",
+    "x-run-args" : [
+        "/usr/share/icons"
+    ],
+    "tags": [
+        "nightly"
+    ],
+    "finish-args": [
+        "--share=network",
+        "--env=RUST_BACKTRACE=1",
+        "--env=RUST_LOG=rsvg=debug,glib=debug",
+        "--env=G_ENABLE_DIAGNOSTIC=1"
+    ],
+    "build-options": {
+        "append-path": "/usr/lib/sdk/rust-nightly/bin:/usr/lib/sdk/llvm16/bin",
+        "build-args": [
+            "--share=network"
+        ],
+        "env": {
+            "CARGO_HOME": "/run/build/rsvg-bench/cargo",
+            "RUSTFLAGS": "-C force-frame-pointers=yes"
+        }
+    },
+    "modules": [
+        {
+            "name": "rsvg-bench",
+            "buildsystem": "simple",
+            "build-commands": [
+                "cargo build --workspace --release",
+                "install -Dm755 ./target/x86_64-unknown-linux-gnu/release/rsvg-bench -t $FLATPAK_DEST/bin"
+            ],
+            "sources" : [
+                {
+                    "type" : "dir",
+                    "path" : "."
+                }
+            ]
+        }
+    ]
+}
