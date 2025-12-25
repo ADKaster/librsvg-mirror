@@ -6,7 +6,6 @@ import requests
 from subprocess import check_call, check_output, CalledProcessError
 from typing import TextIO
 
-
 # Benchmark name, Directory with SVGs to render
 BENCHMARKS = [
     ["hicolor-apps", "./hicolor-apps"],
@@ -16,7 +15,33 @@ METRICS_URL = "https://librsvg-metrics.fly.dev/api/metrics/"
 PATH_TO_RSVG_BENCH = "../target/release/rsvg-bench"
 
 
-def parse_output_file(file: TextIO):
+def parse_massif_file(file: TextIO):
+    """ parse the massif output file for metrics"""
+    fields = ["time", "mem_heap_B", "mem_heap_extra_B", "mem_stacks_B"]
+    snapshot_id = -1
+    memory = {}
+    for line in file.readlines():
+        if line.startswith("snapshot="):
+            snapshot_id = line.removeprefix("snapshot=")
+            memory[snapshot_id] = {}
+
+        for field in fields:
+            if line.startswith(f"{field}="):
+                memory[snapshot_id][field] = int(line.removeprefix(f"{field}="))
+
+    for entry in memory.values():
+        entry["mem_total"] = entry["mem_heap_B"] + entry["mem_heap_extra_B"] + entry["mem_stacks_B"]
+
+    peak = max(memory.values(), key=lambda x: x["mem_total"])
+    return {
+        "mem_total": peak["mem_total"],
+        "mem_heap_B": peak["mem_heap_B"],
+        "mem_heap_extra_B": peak["mem_heap_extra_B"],
+        "mem_stacks_B": peak["mem_stacks_B"],
+    }
+
+
+def parse_cachegrind_file(file: TextIO):
     """ parse the cachegrind output file for metrics"""
     keys, values = None, None
     for line in file.readlines():
@@ -54,8 +79,8 @@ def submit_metrics(data):
     response.raise_for_status()
 
 
-def run_with_cachegrind(directory, path):
-    command = ["valgrind", "--tool=cachegrind", f"--cachegrind-out-file={path}", PATH_TO_RSVG_BENCH, directory]
+def run_with_tool(tool, directory, output_path):
+    command = ["valgrind", f"--tool={tool}", f"--{tool}-out-file={output_path}", PATH_TO_RSVG_BENCH, directory]
     check_call(command)
 
 
@@ -69,16 +94,18 @@ def check_working_tree():
 
 
 def run_benchmark(name, directory):
+    metrics = get_commit_details()
+    metrics["name"] = name
+
     with tempfile.NamedTemporaryFile("r+") as file:
-        run_with_cachegrind(directory, file.name)
+        run_with_tool("cachegrind", directory, file.name)
+        metrics |= parse_cachegrind_file(file)
 
-        metrics = parse_output_file(file)
-        metrics["value"] = metrics["Ir"]
-        metrics["name"] = name
+    with tempfile.NamedTemporaryFile("r+") as file:
+        run_with_tool("massif", directory, file.name)
+        metrics |= parse_massif_file(file)
 
-        metadata = get_commit_details()
-        data = metadata | metrics
-        submit_metrics(data)
+    submit_metrics(metrics)
 
 
 def main():
